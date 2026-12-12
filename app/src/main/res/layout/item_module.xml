@@ -89,4 +89,40 @@
             android:textColor="@color/text_dim"
             android:textSize="10sp" />
     </LinearLayout>
+
+    <!-- Listener delay control: only shown for sensor modules (DynamicSensorModule). -->
+    <LinearLayout
+        android:id="@+id/moduleDelayRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/moduleDelayLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="delay: auto"
+            android:textColor="@color/text_dim"
+            android:textSize="11sp" />
+
+        <SeekBar
+            android:id="@+id/moduleDelaySlider"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:max="3" />
+
+        <TextView
+            android:id="@+id/moduleDelayValue"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="20 ms"
+            android:textColor="@color/text_dim"
+            android:textSize="10sp" />
+    </LinearLayout>
 </LinearLayout>

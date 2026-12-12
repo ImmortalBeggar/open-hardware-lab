@@ -498,6 +498,7 @@ class MainActivity : AppCompatActivity() {
             values.text = if (initial.isEmpty()) "-" else formatValues(initial)
 
             bindRateRow(row, m)
+            bindDelayRow(row, m)
 
             sw.setOnCheckedChangeListener(null)
             sw.isChecked = m.isEnabled
@@ -785,6 +786,49 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    /** Sensor modules get an extra "delay" control: explicit listener delay (ms). */
+    private fun bindDelayRow(row: View, m: com.openhwlab.core.HardwareModule) {
+        val delayRow = row.findViewById<LinearLayout>(R.id.moduleDelayRow)
+        if (m !is com.openhwlab.modules.DynamicSensorModule) {
+            delayRow.visibility = View.GONE
+            return
+        }
+        delayRow.visibility = View.VISIBLE
+        val slider = row.findViewById<SeekBar>(R.id.moduleDelaySlider)
+        val label = row.findViewById<TextView>(R.id.moduleDelayLabel)
+        val value = row.findViewById<TextView>(R.id.moduleDelayValue)
+        val dm = m as com.openhwlab.modules.DynamicSensorModule
+        val steps = intArrayOf(20, 50, 100, 200)
+        slider.max = steps.size - 1
+        val current: Int
+        val currentMs = if (dm.listenerDelayUs > 0) dm.listenerDelayUs / 1000 else -1
+        if (currentMs in steps) {
+            current = steps.indexOf(currentMs)
+            label.text = "delay: ${currentMs} ms"
+            value.text = "${currentMs} ms"
+        } else {
+            current = 0
+            label.text = "delay: auto (follows rate)"
+            value.text = "auto"
+        }
+        slider.progress = current
+        slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) value.text = "${steps[progress]} ms"
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {
+                val ms = steps[sb?.progress ?: 0]
+                runCatching {
+                    dm.execute(("delay $ms").toByteArray())
+                    dm.listenerDelayUs = ms * 1000
+                }
+                label.text = "delay: ${ms} ms"
+                value.text = "${ms} ms"
+            }
+        })
+    }
+
     private fun rateLabel(hz: Int): String = if (hz <= 0) "max (fastest)" else "$hz Hz"
 
     /** One-tap sensor presets: enable all, unlock max rate, or disable all. */
@@ -848,6 +892,10 @@ class MainActivity : AppCompatActivity() {
         b.aboutLicense.text = "MIT License • © 2026 Gorky Abrol (ImmortalBeggar) and friends"
         b.aboutAuthor.text = "By Gorky Abrol (ImmortalBeggar) & friends • Telegram: t.me/Fellow_cultivators_chat_group"
         b.aboutLinks.text = "github.com/ImmortalBeggar/open-hardware-lab • docs in README.md"
+        b.aboutTips.text = "TIPS: ask for snapshots anytime (ohl sensors) • per-sensor rate sliders set the true sample rate • " +
+            "delay control sets an explicit listener delay in ms (auto follows the rate)"
+        b.aboutAdvanced.text = "ADVANCED: ohl logs <n> • recent log lines • ohl scan • hardware inventory • " +
+            "ohl info • daemon status JSON • ohl update check [beta] • newest release"
         renderTouch()
     }
 

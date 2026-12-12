@@ -43,6 +43,13 @@ class DynamicSensorModule(
     override var sampleRateHz: Int = 50
     override var lastError: String? = null
 
+    /**
+     * Explicit listener delay in microseconds (0 = follow [sampleRateHz]).
+     * Lets a shell or the UI set e.g. 20 ms even when the sensor advertises a slower
+     * minDelay (the magnetometer on this device advertises 200 ms, which pinned it to ~5 Hz).
+     */
+    var listenerDelayUs: Int = 0
+
     private var sm: SensorManager? = null
     private var sensor: Sensor? = null
     private val last = AtomicReference(FloatArray(0))
@@ -69,12 +76,18 @@ class DynamicSensorModule(
         return ok
     }
 
-    /** Requested period in microseconds. 0 means SENSOR_DELAY_FASTEST (driver max). */
+    /**
+     * Requested period in microseconds. 0 means SENSOR_DELAY_FASTEST (driver max).
+     *
+     * The sensor's advertised minDelay is NOT used as a floor anymore: devices like this
+     * one report minDelay=200 ms for the magnetometer, which pinned every mag frame to
+     * ~5 Hz. Registering with the requested period (20 ms at 50 Hz) gets the true ~50 Hz.
+     */
     private fun delayUsFor(s: Sensor): Int {
-        if (sampleRateHz <= 0) return 0 // SENSOR_DELAY_FASTEST — as fast as the driver allows
-        val desiredUs = 1_000_000 / sampleRateHz.coerceIn(1, 1000)
-        val minUs = if (s.minDelay > 0) s.minDelay else 0
-        return maxOf(desiredUs, minUs)
+        if (sampleRateHz <= 0 && listenerDelayUs <= 0) return 0 // SENSOR_DELAY_FASTEST
+        if (listenerDelayUs > 0) return listenerDelayUs
+        if (sampleRateHz <= 0) return 0
+        return 1_000_000 / sampleRateHz.coerceIn(1, 1000)
     }
 
     /** Highest rate the HAL will actually accept, in Hz (0 = unknown). */
@@ -107,7 +120,25 @@ class DynamicSensorModule(
                 }
                 """{"key":"$key","rateHz":$sampleRateHz,"maxHz":${maxRateHz()},"enabled":$isEnabled}""".toByteArray()
             }
-            else -> """{"error":"unknown command","cmds":["info","rate <hz|max>"]}""".toByteArray()
+            "delay" -> {
+                val ms = parts.getOrNull(1)?.toIntOrNull()
+                    ?: return """{"error":"usage: delay <ms> (0 = follow rate)"}""".toByteArray()
+                if (ms < 0 || ms > 1000) {
+                    return """{"error":"delay out of range 0..1000 ms"}""".toByteArray()
+                }
+                listenerDelayUs = ms * 1000
+                val ctx = AppCtx.get()
+                val s2 = sensor
+                val mgr = sm
+                if (isEnabled && ctx != null && s2 != null && mgr != null) {
+                    synchronized(this) {
+                        runCatching { mgr.unregisterListener(this) }
+                        runCatching { mgr.registerListener(this, s2, delayUsFor(s2)) }
+                    }
+                }
+                """{"key":"$key","delayMs":$ms}""".toByteArray()
+            }
+            else -> """{"error":"unknown command","cmds":["info","rate <hz|max>","delay <ms>"]}""".toByteArray()
         }
     }
 
@@ -151,6 +182,7 @@ class DynamicSensorModule(
         sb.append(",\"rateHz\":").append(sampleRateHz)
         sb.append(",\"maxHz\":").append(maxRateHz())
         sb.append(",\"minDelayUs\":").append(s?.minDelay ?: 0)
+        sb.append(",\"listenerDelayUs\":").append(listenerDelayUs)
         sb.append(",\"maxDelayUs\":").append(s?.maxDelay ?: 0)
         sb.append(",\"accuracy\":").append(accuracy)
         sb.append(",\"tsNs\":").append(lastTsNs).append(",\"values\":[")
