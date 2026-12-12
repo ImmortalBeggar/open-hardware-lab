@@ -92,7 +92,9 @@ class OpenHwLabService : Service() {
     }
 
     private val alive = AtomicBoolean(false)
-    private val ioPool = Executors.newFixedThreadPool(4) { r -> Thread(r, "ohl-io").apply { isDaemon = true } }
+    // Each connection owns a thread for its lifetime, and a consent prompt can park one for
+    // up to half a minute. 8 slots leaves room for a shell, the web bridge and a few streams.
+    private val ioPool = Executors.newFixedThreadPool(8) { r -> Thread(r, "ohl-io").apply { isDaemon = true } }
     @Volatile private var server: ServerSocket? = null
     @Volatile private var acceptThread: Thread? = null
     @Volatile private var startError: String? = null
@@ -226,6 +228,8 @@ class OpenHwLabService : Service() {
             val output: OutputStream = s.getOutputStream()
             val hdr = ByteArray(Protocol.HEADER_REQ)
             var authed = false
+            var clientLabel = "unknown client"
+            val clientIp = ic.hostAddress ?: "127.0.0.1"
             val token = TokenStore.token(applicationContext)
             while (alive.get()) {
                 if (!readFully(input, hdr, hdr.size)) break
@@ -257,7 +261,17 @@ class OpenHwLabService : Service() {
                         writeResponse(output, Protocol.ST_DENIED, modId, flags, "HELLO required (send token)".toByteArray())
                         break
                     }
-                    val sent = String(payload, Charsets.UTF_8).trim()
+                    // HELLO is "token" or "token\nlabel". The label is self-declared, so it is
+                    // only ever shown to the user in the consent prompt, never trusted for auth.
+                    val hello = String(payload, Charsets.UTF_8).trim()
+                    val nl = hello.indexOf('\n')
+                    val sent = (if (nl >= 0) hello.substring(0, nl) else hello).trim()
+                    if (nl >= 0) {
+                        clientLabel = hello.substring(nl + 1).trim()
+                            .replace(Regex("[\\r\\n\\t]"), " ")
+                            .take(48)
+                            .ifBlank { "unknown client" }
+                    }
                     if (sent != token) {
                         OhlLog.i("svc", "auth failed from $lastClient")
                         writeResponse(output, Protocol.ST_DENIED, modId, flags, "bad token".toByteArray())
@@ -267,6 +281,25 @@ class OpenHwLabService : Service() {
                     OhlLog.i("svc", "client authenticated: $lastClient")
                     writeResponse(output, Protocol.ST_OK, modId, flags, "OK".toByteArray())
                     continue
+                }
+
+                if (needsConsent(op, payload)) {
+                    val decision = AccessControl.guard(
+                        applicationContext, clientLabel, clientIp,
+                        actionSummary(op, modId, flags, payload)
+                    )
+                    if (decision != AccessControl.Decision.ALLOWED) {
+                        val why = when (decision) {
+                            AccessControl.Decision.NO_NOTIFICATIONS ->
+                                "approval needs notifications: enable them for OHL, or set ACCESS CONTROL to ALLOW"
+                            AccessControl.Decision.TIMEOUT -> "no answer to the access request in time"
+                            else -> AccessControl.denialReason() ?: "declined"
+                        }
+                        OhlLog.i("access", "denied $clientLabel ($clientIp): $why")
+                        writeResponse(output, Protocol.ST_DENIED, modId, flags, "access denied: $why".toByteArray())
+                        continue
+                    }
+                    OhlLog.i("access", "allowed $clientLabel ($clientIp): ${actionSummary(op, modId, flags, payload)}")
                 }
 
                 if (op == Protocol.OP_SUBSCRIBE) {
@@ -437,6 +470,51 @@ class OpenHwLabService : Service() {
         out.flush()
     }
 
+    /**
+     * Which requests need the user's blessing. Reads of the module list / daemon info are
+     * silent; anything that changes hardware, exports files, or streams sensor data asks once
+     * per client per 15 minutes (or forever, if the user taps ALWAYS).
+     */
+    private fun needsConsent(op: Byte, payload: ByteArray): Boolean = when (op) {
+        Protocol.OP_PING,
+        Protocol.OP_INFO,
+        Protocol.OP_LIST,
+        Protocol.OP_LOGS,
+        Protocol.OP_SCAN,
+        Protocol.OP_HELLO -> false
+        // Update checks are read-only; switching channel is not.
+        Protocol.OP_UPDATE -> !String(payload, Charsets.UTF_8).trim().lowercase().let {
+            it.isEmpty() || it == "check" || it.startsWith("check ")
+        }
+        // Reading the policy back is what a denied client needs to do to explain itself.
+        Protocol.OP_ACCESS -> !String(payload, Charsets.UTF_8).trim().lowercase().let {
+            it.isEmpty() || it == "status"
+        }
+        else -> true
+    }
+
+    /** Human sentence shown in the notification: what exactly is being asked for. */
+    private fun actionSummary(op: Byte, modId: Byte, flags: Int, payload: ByteArray): String {
+        val name = ModuleRegistry.get(modId)?.displayName
+            ?: if (modId.toInt() == 0) "the daemon" else "module 0x%02X".format(modId)
+        return when (op) {
+            Protocol.OP_TOGGLE -> {
+                val on = (flags and Protocol.FLAG_ENABLE) != 0
+                "turn $name ${if (on) "on" else "off"}"
+            }
+            Protocol.OP_SUBSCRIBE -> "stream live data from $name"
+            Protocol.OP_SNAPSHOT, Protocol.OP_SNAPSHOT_ALL -> "read sensor values ($name)"
+            Protocol.OP_EXEC -> "run a command on $name"
+            Protocol.OP_FILE -> "read a file from the app (${payload.size} bytes request)"
+            Protocol.OP_FILES -> "list app output files"
+            Protocol.OP_DEFAULTS -> "apply the default module loadout"
+            Protocol.OP_DONT_PANIC -> "halt every module (DON'T PANIC)"
+            Protocol.OP_UPDATE -> "change the update channel: ${String(payload, Charsets.UTF_8).trim()}"
+            Protocol.OP_ACCESS -> "change the access policy: ${String(payload, Charsets.UTF_8).trim()}"
+            else -> "run operation 0x%02X on $name".format(op)
+        }
+    }
+
     private fun dispatch(op: Byte, modId: Byte, flags: Int, payload: ByteArray): Pair<Byte, ByteArray> {
         return try {
             when (op) {
@@ -467,6 +545,46 @@ class OpenHwLabService : Service() {
                     o.put("streams", activeStreams.get())
                     o.put("startError", startError ?: JSONObject.NULL)
                     o.put("thermal", ThermalStatusName.get(applicationContext))
+                    o.put("accessMode", AccessControl.mode(applicationContext))
+                    o.put("accessPending", AccessControl.pendingCount())
+                    Protocol.ST_OK to o.toString().toByteArray(Charsets.UTF_8)
+                }
+                Protocol.OP_UPDATE -> {
+                    val cmd = String(payload, Charsets.UTF_8).trim()
+                    val parts = cmd.split(Regex("\\s+"), limit = 2)
+                    val verb = parts.firstOrNull()?.lowercase().orEmpty()
+                    val arg = parts.getOrNull(1)?.trim()?.lowercase().orEmpty()
+                    val o = JSONObject()
+                    when (verb) {
+                        "", "channel" -> {
+                            if (arg == "beta" || arg == "stable") UpdateManager.setChannel(applicationContext, arg)
+                            o.put("channel", UpdateManager.channel(applicationContext))
+                            o.put("version", com.openhwlab.BuildConfig.VERSION_NAME)
+                            o.put("note", "install requires the user in the app")
+                        }
+                        "check" -> {
+                            val ch = if (arg == "beta" || arg == "stable") arg
+                                     else UpdateManager.channel(applicationContext)
+                            val latest = UpdateManager.latest(applicationContext, ch)
+                            o.put("channel", ch)
+                            o.put("installed", com.openhwlab.BuildConfig.VERSION_NAME)
+                            if (latest == null) {
+                                o.put("reachable", false)
+                            } else {
+                                o.put("reachable", true)
+                                o.put("tag", latest.tag)
+                                o.put("version", latest.versionName)
+                                o.put("prerelease", latest.prerelease)
+                                o.put("asset", latest.assetName)
+                                o.put("size", latest.assetSize)
+                                o.put("newer", latest.isNewerThanThisApp)
+                            }
+                        }
+                        else -> {
+                            o.put("error", "unknown update command")
+                            o.put("usage", "update [check [beta|stable] | channel [beta|stable]]")
+                        }
+                    }
                     Protocol.ST_OK to o.toString().toByteArray(Charsets.UTF_8)
                 }
                 Protocol.OP_DEFAULTS -> {
@@ -502,6 +620,32 @@ class OpenHwLabService : Service() {
                     root.put("enabledCount", ModuleRegistry.enabledCount())
                     root.put("requestsServed", requestsServed.get())
                     Protocol.ST_OK to root.toString().toByteArray(Charsets.UTF_8)
+                }
+                Protocol.OP_ACCESS -> {
+                    val cmd = String(payload, Charsets.UTF_8).trim()
+                    val parts = cmd.split(Regex("\\s+"), limit = 2)
+                    val verb = parts.firstOrNull()?.lowercase().orEmpty()
+                    val arg = parts.getOrNull(1)?.trim().orEmpty()
+                    when (verb) {
+                        "", "status" -> Protocol.ST_OK to AccessControl.statusJson(applicationContext).toString().toByteArray(Charsets.UTF_8)
+                        "mode" -> {
+                            AccessControl.setMode(applicationContext, arg.lowercase())
+                            notifyStatus("Access mode: ${AccessControl.mode(applicationContext)}")
+                            Protocol.ST_OK to AccessControl.statusJson(applicationContext).toString().toByteArray(Charsets.UTF_8)
+                        }
+                        "allow", "deny" -> {
+                            if (arg.isEmpty()) return Protocol.ST_BAD_REQUEST to "usage: access $verb <client label>".toByteArray()
+                            AccessControl.setRule(applicationContext, arg, verb == "allow")
+                            Protocol.ST_OK to AccessControl.statusJson(applicationContext).toString().toByteArray(Charsets.UTF_8)
+                        }
+                        "clear" -> {
+                            if (arg.isEmpty()) AccessControl.clearAll(applicationContext)
+                            else AccessControl.clearRule(applicationContext, arg)
+                            Protocol.ST_OK to AccessControl.statusJson(applicationContext).toString().toByteArray(Charsets.UTF_8)
+                        }
+                        else -> Protocol.ST_BAD_REQUEST to
+                            "usage: access [status | mode ask|allow|deny | allow|deny|clear <label> | clear]".toByteArray()
+                    }
                 }
                 Protocol.OP_TOGGLE -> {
                     if (DontPanicController.isPanicked.get() && (flags and Protocol.FLAG_ENABLE) != 0) {
@@ -711,6 +855,7 @@ class OpenHwLabService : Service() {
     }
 
     override fun onDestroy() {
+        AccessControl.cancelPending()
         shutdownService()
         super.onDestroy()
     }

@@ -15,6 +15,8 @@ OP_LOGS = 0x09
 OP_FILE, OP_FILES = 0x0A, 0x0B
 OP_SUBSCRIBE, OP_UNSUBSCRIBE = 0x0C, 0x0D
 OP_DEFAULTS = 0x0E
+OP_UPDATE = 0x19
+OP_ACCESS = 0x1A
 FLAG_PUSH = 0x01
 
 # A fake "file" the daemon produced, served through OP_FILE.
@@ -145,7 +147,9 @@ def handle(c):
         payload = recvn(c, plen) if plen else b""
         if op != OP_HELLO:
             send(c, 1, 0, b"hello required"); return
-        tok = payload.decode("utf-8", "replace").strip()
+        hello = payload.decode("utf-8", "replace").strip()
+        tok = hello.split("\n", 1)[0].strip()
+        label = hello.split("\n", 1)[1].strip() if "\n" in hello else "unknown client"
         if tok != TOKEN:
             send(c, 3, 0, b"DENIED"); return
         send(c, ST_OK, 0, b"OK")
@@ -181,6 +185,33 @@ def handle(c):
                 ]})
             elif op == OP_LOGS:
                 send(c, 0, 0, "00:00:00 [mock] log line")
+            elif op == OP_ACCESS:
+                cmd = payload.decode("utf-8", "replace").strip().lower()
+                base = {"mode": "ask", "pending": 0, "rules": {}, "sessions": [],
+                        "label": label,
+                        "note": "labels are self-declared; the notification names the requested action"}
+                if cmd.startswith("mode "):
+                    base["mode"] = cmd.split(" ", 1)[1].strip()
+                elif cmd.startswith("allow ") or cmd.startswith("deny "):
+                    verb, who = cmd.split(" ", 1)
+                    base["rules"] = {who.strip(): "allow" if verb == "allow" else "deny"}
+                send(c, 0, 0, base)
+            elif op == OP_UPDATE:
+                cmd = payload.decode("utf-8", "replace").strip().lower()
+                if cmd.startswith("channel beta"):
+                    send(c, 0, 0, {"channel": "beta", "version": "0.17.0-mock",
+                                   "note": "install requires the user in the app"})
+                elif cmd.startswith("channel stable"):
+                    send(c, 0, 0, {"channel": "stable", "version": "0.17.0-mock",
+                                   "note": "install requires the user in the app"})
+                elif cmd.startswith("check"):
+                    send(c, 0, 0, {"channel": "beta", "installed": "0.16.0-mock",
+                                   "reachable": True, "tag": "v0.17.0", "version": "0.17.0",
+                                   "prerelease": True, "asset": "OpenHardwareLab-arm64-v0.17.0.apk",
+                                   "size": 12345678, "newer": True})
+                else:
+                    send(c, 0, 0, {"channel": "beta", "version": "0.17.0-mock",
+                                   "note": "install requires the user in the app"})
             elif op == OP_DEFAULTS:
                 send(c, 0, 0, {"applied": True, "enabledCount": 3,
                                "enabled": ["power_telemetry", "sensor_t1_acc", "sensor_t2_mag"]})

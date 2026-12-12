@@ -13,6 +13,9 @@ Commands:
     info | about | scan | list
     sensors [on|off|max]     sensor presets: enable all / disable all / unlock max rate
     defaults                apply the tier-aware safe module loadout
+    access [status | mode ask|allow|deny | allow|deny <label> | clear [label]]
+                            who may use the daemon, and when it must ask you first
+    update [check|channel] [beta|stable]   beta update channel (install is app-only)
     manifest [file]         write a hardware_manifest.json snapshot
     logcsv <id> <sec> [hz] [file]   stream one module to CSV
     experiment <name> [sec] [hz]    bundle manifest + CSV + logs + CITATION.bib
@@ -85,7 +88,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 MAGIC = b"OHWL"
 VERSION = 2
-SDK_VERSION = "0.16.0"
+SDK_VERSION = "0.18.0"
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("OHL_PORT", "47820"))
 PORT_FALLBACKS = [PORT, 47821, 47822, 47823]
@@ -108,6 +111,8 @@ OP_HELLO, OP_LOGS, OP_PANIC = 0x08, 0x09, 0x7F
 OP_FILE, OP_FILES = 0x0A, 0x0B
 OP_SUBSCRIBE, OP_UNSUBSCRIBE = 0x0C, 0x0D
 OP_DEFAULTS = 0x0E
+OP_UPDATE = 0x19
+OP_ACCESS = 0x1A
 FLAG_PUSH = 0x01
 
 ST_OK = 0x00
@@ -177,9 +182,13 @@ def _recv_exact(sock: socket.socket, n: int) -> bytes:
 
 
 class OpenHardwareLab:
-    def __init__(self, host: str = HOST, port: int = PORT, token: Optional[str] = None, timeout: float = 20.0):
+    def __init__(self, host: str = HOST, port: int = PORT, token: Optional[str] = None, timeout: float = 45.0):
         self.host, self.port = host, port
         self.token = token or find_token()
+        # Self-declared label shown in the app's consent notification. It is a hint, not proof
+        # of identity: any app that can read the token can claim any label.
+        self.label = (os.environ.get("OHL_CLIENT")
+                      or ("termux" if os.environ.get("TERMUX_VERSION") else "python"))
         self.timeout = timeout
         self.sock: Optional[socket.socket] = None
         self._authed = False
@@ -205,8 +214,11 @@ class OpenHardwareLab:
         if self.sock is None:
             raise last_err or OhlError(0x06, "cannot connect")
         self._authed = True
-        self._rpc(OP_HELLO, payload=self.token.encode(), _no_autoconnect=True)
+        self._rpc(OP_HELLO, payload=self._hello_payload(), _no_autoconnect=True)
         return self
+
+    def _hello_payload(self) -> bytes:
+        return (self.token + "\n" + self.label).encode()
 
     def close(self) -> None:
         if self.sock is not None:
@@ -237,7 +249,15 @@ class OpenHardwareLab:
         if self.sock is None:
             raise OhlError(0x06, "not connected")
         self.sock.sendall(struct.pack("<4sBBBBI", MAGIC, VERSION, op & 0xFF, mod_id & 0xFF, flags & 0xFF, len(payload)) + payload)
-        magic, ver, status, _mod, _fl, ts_ns, rlen = struct.unpack("<4sBBBBQI", self._recv(20))
+        try:
+            head = self._recv(20)
+        except socket.timeout:
+            raise OhlError(
+                0x06,
+                "daemon did not answer in time. If this is the first request from this client, "
+                "approve the access notification (or set ACCESS CONTROL to ALLOW in the app)."
+            )
+        magic, ver, status, _mod, _fl, ts_ns, rlen = struct.unpack("<4sBBBBQI", head)
         if magic != MAGIC:
             raise OhlError(0x06, f"bad magic {magic!r}")
         if ver != VERSION:
@@ -260,6 +280,20 @@ class OpenHardwareLab:
 
     def scan(self) -> Dict[str, Any]:
         return json.loads(self._rpc(OP_SCAN)[1])
+
+    def access(self, command: str = "status") -> Dict[str, Any]:
+        """Read or change the consent policy. e.g. `access`, `access mode allow`.
+
+        Changing policy needs approval in ASK mode, so a prompt may appear.
+        """
+        return json.loads(self._rpc(OP_ACCESS, payload=command.encode())[1])
+
+    def update(self, command: str = "") -> Dict[str, Any]:
+        """Beta update channel. `update`, `update check`, `update channel beta`.
+
+        Installing is deliberately app-only: the user confirms in Android's installer.
+        """
+        return json.loads(self._rpc(OP_UPDATE, payload=command.encode())[1])
 
     def list_modules(self) -> Dict[str, Any]:
         return json.loads(self._rpc(OP_LIST)[1])
@@ -284,7 +318,7 @@ class OpenHardwareLab:
     def snapshot_all(self) -> Dict[str, Any]:
         return json.loads(self._rpc(OP_SNAPSHOT_ALL)[1])
 
-    def stream(self, mod_id: int, rate_hz: int = 0, count: int = 0, timeout: float = 15.0):
+    def stream(self, mod_id: int, rate_hz: int = 0, count: int = 0, timeout: float = 45.0):
         """Yield (ts_ns, values) push frames from a dedicated streaming connection.
 
         rate_hz 0 asks the daemon for the module's configured rate; count 0 streams until
@@ -320,7 +354,7 @@ class OpenHardwareLab:
             return fl, ts_ns, body
 
         try:
-            hello = token.encode()
+            hello = (token + "\n" + self.label).encode()
             sock.sendall(struct.pack("<4sBBBBI", MAGIC, VERSION, OP_HELLO, 0, 0, len(hello)) + hello)
             read_resp()
             sub = struct.pack("<I", max(0, int(rate_hz)))
@@ -1079,6 +1113,10 @@ def main(argv: List[str]) -> int:
             })
         elif cmd == "defaults":
             out(ohl.apply_defaults())
+        elif cmd == "access":
+            out(ohl.access(" ".join(args).strip()))
+        elif cmd == "update":
+            out(ohl.update(" ".join(args).strip()))
         elif cmd == "manifest":
             return cmd_manifest(ohl, args)
         elif cmd == "logcsv":

@@ -52,6 +52,24 @@ object Protocol {
 
     /** Apply the tier-aware safe-default module loadout. */
     const val OP_DEFAULTS: Byte = 0x0E
+
+    /**
+     * Beta update channel. Payload is a small text command, reply is JSON:
+     *   "check"            newest release for the current channel
+     *   "check beta"       newest release for a specific channel
+     *   "channel"          current channel
+     *   "channel beta"     switch channel
+     * Installing always needs the user in the app; this op never installs anything.
+     */
+    const val OP_UPDATE: Byte = 0x19
+
+    /**
+     * Consent policy for external clients. Payload is text:
+     *   "status" | "mode ask|allow|deny" | "allow <label>" | "deny <label>"
+     *   "clear <label>" | "clear"
+     * Changing policy is itself a sensitive operation (prompt in ASK mode); "status" is read-only.
+     */
+    const val OP_ACCESS: Byte = 0x1A
     const val OP_DONT_PANIC: Byte = 0x7F
 
     // Status

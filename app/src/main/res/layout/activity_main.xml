@@ -300,6 +300,166 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <!-- ACCESS / CONSENT -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_card"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:letterSpacing="0.08"
+                    android:text="ACCESS CONTROL"
+                    android:textColor="@color/accent"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Shells and apps that talk to the daemon. In ASK mode a notification names the exact action and waits for you."
+                    android:textColor="@color/text_dim"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/accessStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="mode: ask"
+                    android:textColor="@color/text"
+                    android:textSize="12sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnAccessAsk"
+                        style="@style/OhlMiniBtn"
+                        android:text="ASK" />
+
+                    <Button
+                        android:id="@+id/btnAccessAllow"
+                        style="@style/OhlMiniBtn"
+                        android:text="ALLOW ALL" />
+
+                    <Button
+                        android:id="@+id/btnAccessDeny"
+                        style="@style/OhlMiniBtn"
+                        android:text="DENY ALL" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/accessRules"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="vertical" />
+
+                <TextView
+                    android:id="@+id/accessEmpty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="no saved clients yet"
+                    android:textColor="@color/text_dim"
+                    android:textSize="11sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnAccessClear"
+                    style="@style/OhlOutlineBtn"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="8dp"
+                    android:layout_weight="0"
+                    android:text="CLEAR CLIENT RULES" />
+            </LinearLayout>
+
+            <!-- BETA UPDATES -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_card"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:letterSpacing="0.08"
+                    android:text="BETA UPDATES"
+                    android:textColor="@color/accent"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Check GitHub releases and update inside the app. You always confirm in Android's installer."
+                    android:textColor="@color/text_dim"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/updateVersion"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="installed …"
+                    android:textColor="@color/text"
+                    android:textSize="12sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnChannelBeta"
+                        style="@style/OhlMiniBtn"
+                        android:text="BETA" />
+
+                    <Button
+                        android:id="@+id/btnChannelStable"
+                        style="@style/OhlMiniBtn"
+                        android:text="STABLE" />
+
+                    <Button
+                        android:id="@+id/btnUpdateCheck"
+                        style="@style/OhlMiniBtn"
+                        android:text="CHECK NOW" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/updateStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="beta channel • not checked yet"
+                    android:textColor="@color/text_dim"
+                    android:textSize="12sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnUpdateInstall"
+                    style="@style/OhlPrimaryBtn"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_marginTop="8dp"
+                    android:layout_weight="0"
+                    android:text="DOWNLOAD &amp; INSTALL"
+                    android:visibility="gone" />
+            </LinearLayout>
+
             <!-- ABOUT / LICENSE -->
             <LinearLayout
                 android:layout_width="match_parent"

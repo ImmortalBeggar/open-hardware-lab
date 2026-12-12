@@ -231,6 +231,9 @@ function selectTab(t){
 
 /* ---------------- modules ---------------- */
 let modCache = null;
+// these were read but never re-rendered on input — typing did nothing
+$("#modSearch").addEventListener("input", () => { if(modCache) renderModules(); });
+$("#sensorSearch").addEventListener("input", () => renderSensors());
 async function loadModules(force){
   if(modCache && !force) return renderModules();
   try{

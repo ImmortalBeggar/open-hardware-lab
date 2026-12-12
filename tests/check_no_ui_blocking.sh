@@ -283,5 +283,112 @@ else
   fail=1
 fi
 
+# --- beta update channel -----------------------------------------------------
+UPD="$ROOT/app/src/main/java/com/openhwlab/core/UpdateManager.kt"
+MAN="$ROOT/app/src/main/AndroidManifest.xml"
+
+# The updater must never install silently: install() only ever hands the APK to the
+# system installer via an ACTION_VIEW intent.
+if grep -q 'Intent(Intent.ACTION_VIEW)' "$UPD" && ! grep -q "PackageInstaller.Session" "$UPD"; then
+  echo "ok   update-no-silent-install"
+else
+  echo "FAIL update-no-silent-install"
+  fail=1
+fi
+
+# Only GitHub hosts may be downloaded from (no arbitrary URL).
+if grep -q "ALLOWED_HOSTS" "$UPD" && grep -q "startsWith(\"https://\")" "$UPD"; then
+  echo "ok   update-https-github-only"
+else
+  echo "FAIL update-https-github-only"
+  fail=1
+fi
+
+# APK is validated before it is offered to the installer.
+if grep -q "looksLikeApk" "$UPD"; then
+  echo "ok   update-validates-apk"
+else
+  echo "FAIL update-validates-apk"
+  fail=1
+fi
+
+# Install needs the user's "unknown apps" permission, requested explicitly.
+if grep -q "canRequestPackageInstalls" "$UPD" && grep -q "ACTION_MANAGE_UNKNOWN_APP_SOURCES" "$UPD"; then
+  echo "ok   update-asks-install-permission"
+else
+  echo "FAIL update-asks-install-permission"
+  fail=1
+fi
+
+# The APK is shared through a scoped FileProvider, not a world-readable path.
+if grep -q "com.openhwlab.fileprovider" "$MAN" && grep -q "grantUriPermissions" "$MAN"; then
+  echo "ok   update-fileprovider-scoped"
+else
+  echo "FAIL update-fileprovider-scoped"
+  fail=1
+fi
+
+# The daemon-side op reports status but cannot install.
+if grep -q "OP_UPDATE" "$ROOT/app/src/main/java/com/openhwlab/core/Protocol.kt"    && grep -q "install requires the user in the app" "$ROOT/app/src/main/java/com/openhwlab/core/OpenHwLabService.kt"; then
+  echo "ok   update-op-status-only"
+else
+  echo "FAIL update-op-status-only"
+  fail=1
+fi
+
+# --- access / consent gate ---------------------------------------------------
+ACCESS="$ROOT/app/src/main/java/com/openhwlab/core/AccessControl.kt"
+RECV="$ROOT/app/src/main/java/com/openhwlab/core/AccessDecisionReceiver.kt"
+SVC="$ROOT/app/src/main/java/com/openhwlab/core/OpenHwLabService.kt"
+
+# Sensitive ops must go through guard() before dispatch.
+if grep -q "AccessControl.guard(" "$SVC" && grep -q "needsConsent(" "$SVC"; then
+  echo "ok   access-gate-before-dispatch"
+else
+  echo "FAIL access-gate-before-dispatch"
+  fail=1
+fi
+
+# The prompt has Accept / Decline actions and is a real notification, not a silent allow.
+if grep -q "ALLOW ONCE" "$ACCESS" && grep -q "DENY" "$ACCESS" \
+   && grep -q "nm.notify" "$ACCESS"; then
+  echo "ok   access-consent-notification"
+else
+  echo "FAIL access-consent-notification"
+  fail=1
+fi
+
+# Decisions persist as allow/deny rules in SharedPreferences.
+if grep -q "saveRules(ctx" "$ACCESS" && grep -q "putString(KEY_RULES" "$ACCESS"; then
+  echo "ok   access-whitelist-persisted"
+else
+  echo "FAIL access-whitelist-persisted"
+  fail=1
+fi
+
+# The decision receiver stays private to the app.
+if grep -q "AccessDecisionReceiver" "$MAN" && grep -q "android:exported=\"false\"" "$MAN"; then
+  echo "ok   access-receiver-not-exported"
+else
+  echo "FAIL access-receiver-not-exported"
+  fail=1
+fi
+
+# Policy is manageable from a shell, and status is readable even after a denial.
+if grep -q "OP_ACCESS" "$ROOT/app/src/main/java/com/openhwlab/core/Protocol.kt" \
+   && grep -q "Protocol.OP_ACCESS" "$SVC"; then
+  echo "ok   access-policy-from-shell"
+else
+  echo "FAIL access-policy-from-shell"
+  fail=1
+fi
+
+# It must be honest that labels cannot be verified.
+if grep -q "self-declared" "$ACCESS"; then
+  echo "ok   access-honest-about-labels"
+else
+  echo "FAIL access-honest-about-labels"
+  fail=1
+fi
 
 exit $fail

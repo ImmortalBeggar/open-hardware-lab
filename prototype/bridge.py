@@ -94,10 +94,13 @@ def _recv(conn: socket.socket, n: int) -> bytes:
 class Bridge:
     def __init__(self, token: str | None = None):
         self.token = token or ohl.find_token()
+        # Shows up in the consent notification as "web-dashboard".
+        self.label = "web-dashboard"
         self._lock = threading.Lock()
 
     def client(self) -> "ohl.OpenHardwareLab":
         c = ohl.OpenHardwareLab(token=self.token)
+        c.label = self.label
         c.connect()
         return c
 

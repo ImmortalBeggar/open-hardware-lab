@@ -23,6 +23,10 @@ run() {
 run info        python3 termux_sdk/open_hw_lab.py info
 run about       python3 termux_sdk/open_hw_lab.py about
 run defaults    python3 termux_sdk/open_hw_lab.py defaults
+run access      python3 termux_sdk/open_hw_lab.py access status
+run access-mode python3 termux_sdk/open_hw_lab.py access mode ask
+run update      python3 termux_sdk/open_hw_lab.py update check beta
+run update-ch   python3 termux_sdk/open_hw_lab.py update channel stable
 run manifest    python3 termux_sdk/open_hw_lab.py manifest "$TMP/manifest.json"
 run logcsv      python3 termux_sdk/open_hw_lab.py logcsv 0x20 0.3 10 "$TMP/accel.csv"
 run ping        python3 termux_sdk/open_hw_lab.py ping

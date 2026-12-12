@@ -25,6 +25,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.openhwlab.BuildConfig
 import com.openhwlab.R
+import com.openhwlab.core.AccessControl
 import com.openhwlab.core.AppCtx
 import com.openhwlab.core.DontPanicController
 import com.openhwlab.core.ElasticHardwareProbe
@@ -35,6 +36,7 @@ import com.openhwlab.core.OpenHwLabService
 import com.openhwlab.core.ThermalStatusName
 import com.openhwlab.core.TokenStore
 import com.openhwlab.core.TouchBridge
+import com.openhwlab.core.UpdateManager
 import com.openhwlab.databinding.ActivityMainBinding
 import com.openhwlab.modules.DynamicSensorRegistrar
 import com.openhwlab.modules.SystemModuleRegistrar
@@ -53,6 +55,7 @@ class MainActivity : AppCompatActivity() {
             runCatching {
                 refreshHeader()
                 refreshModuleValues()
+                if (b.panelDevice.visibility == View.VISIBLE) refreshAccessStatus()
                 if (b.panelLab.visibility == View.VISIBLE) updateLab()
                 if (b.panelLogs.visibility == View.VISIBLE) renderLogs()
             }
@@ -81,6 +84,8 @@ class MainActivity : AppCompatActivity() {
         renderScan()
         renderToken()
         selectTab(Tab.DEVICE)
+        bindUpdateCard()
+        bindAccessCard()
         // Build the long module list after the first frame is drawn: startup stays instant.
         b.root.post { runCatching { buildModuleList() } }
     }
@@ -141,6 +146,7 @@ class MainActivity : AppCompatActivity() {
     private var currentTab = Tab.DEVICE
 
     private fun selectTab(t: Tab) {
+        if (t == Tab.DEVICE) runCatching { renderAccessCard() }
         currentTab = t
         b.panelDevice.visibility = if (t == Tab.DEVICE) View.VISIBLE else View.GONE
         b.panelModules.visibility = if (t == Tab.MODULES) View.VISIBLE else View.GONE
@@ -518,6 +524,223 @@ class MainActivity : AppCompatActivity() {
         built = true
         b.moduleSummary.text = "$shown of ${ModuleRegistry.all().size} modules • " +
             "${ModuleRegistry.enabledCount()} enabled • panicked=${DontPanicController.isPanicked.get()}"
+    }
+
+    /* ---------------- access / consent ---------------- */
+
+    private fun bindAccessCard() {
+        renderAccessCard()
+        b.btnAccessAsk.setOnClickListener { setAccessMode(AccessControl.MODE_ASK) }
+        b.btnAccessAllow.setOnClickListener { setAccessMode(AccessControl.MODE_ALLOW) }
+        b.btnAccessDeny.setOnClickListener { setAccessMode(AccessControl.MODE_DENY) }
+        b.btnAccessClear.setOnClickListener {
+            if (AccessControl.rules(this).isEmpty()) {
+                toast("No saved clients")
+            } else {
+                AlertDialog.Builder(this)
+                    .setTitle("Clear client rules?")
+                    .setMessage("Every app or shell will have to ask again.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Clear") { _, _ ->
+                        AccessControl.clearAll(this)
+                        renderAccessCard()
+                        toast("Client rules cleared")
+                    }
+                    .show()
+            }
+        }
+    }
+
+    private fun setAccessMode(mode: String) {
+        AccessControl.setMode(this, mode)
+        renderAccessCard()
+        toast("Access mode: ${mode.uppercase()}")
+    }
+
+    private var accessSignature = ""
+
+    /** Cheap refresh for the ticker: rebuild only when something actually changed. */
+    private fun refreshAccessStatus() {
+        val sig = "${AccessControl.mode(this)}|${AccessControl.rules(this)}|" +
+            "${AccessControl.activeSessionLabels()}|${AccessControl.pendingCount()}"
+        if (sig != accessSignature) renderAccessCard()
+    }
+
+    private fun renderAccessCard() {
+        val mode = AccessControl.mode(this)
+        val rules = AccessControl.rules(this)
+        val sessions = AccessControl.activeSessions()
+        val pending = AccessControl.pendingCount()
+        accessSignature = "$mode|$rules|${sessions.keys}|$pending"
+
+        val sb = StringBuilder("mode: ${mode.uppercase()}")
+        sb.append(" • ${rules.size} saved client").append(if (rules.size == 1) "" else "s")
+        if (sessions.isNotEmpty()) sb.append(" • ${sessions.size} temporary")
+        if (pending > 0) sb.append(" • $pending waiting for you")
+        b.accessStatus.text = sb.toString()
+
+        b.btnAccessAsk.alpha = if (mode == AccessControl.MODE_ASK) 1f else 0.45f
+        b.btnAccessAllow.alpha = if (mode == AccessControl.MODE_ALLOW) 1f else 0.45f
+        b.btnAccessDeny.alpha = if (mode == AccessControl.MODE_DENY) 1f else 0.45f
+
+        b.accessRules.removeAllViews()
+        b.accessEmpty.visibility = if (rules.isEmpty()) View.VISIBLE else View.GONE
+        val dim = ContextCompat.getColor(this, R.color.text_dim)
+        val accent = ContextCompat.getColor(this, R.color.accent)
+        val textColor = ContextCompat.getColor(this, R.color.text)
+
+        for ((label, decision) in rules) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(6), 0, dp(6))
+            }
+            val name = TextView(this).apply {
+                text = "$label  ${if (decision == "allow") "always allowed" else "blocked"}"
+                setTextColor(if (decision == "allow") textColor else dim)
+                textSize = 12f
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val remove = TextView(this).apply {
+                text = "remove"
+                setTextColor(accent)
+                textSize = 12f
+                setPadding(dp(8), 0, 0, 0)
+                setOnClickListener {
+                    AccessControl.clearRule(this@MainActivity, label)
+                    renderAccessCard()
+                }
+            }
+            row.addView(name)
+            row.addView(remove)
+            b.accessRules.addView(row)
+        }
+
+        for ((label, expiry) in sessions) {
+            val tv = TextView(this).apply {
+                text = "$label  allowed until ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(expiry))}"
+                setTextColor(dim)
+                textSize = 11f
+                setPadding(0, dp(2), 0, 0)
+            }
+            b.accessRules.addView(tv)
+        }
+    }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    /* ---------------- beta updates ---------------- */
+
+    private var pendingUpdate: UpdateManager.Release? = null
+    private var updateBusy = false
+
+    /**
+     * In-app update channel. Nothing is installed without the user tapping the button and
+     * then confirming in Android's package installer.
+     */
+    private fun bindUpdateCard() {
+        renderUpdateCard()
+        b.btnChannelBeta.setOnClickListener { setUpdateChannel(UpdateManager.CHANNEL_BETA) }
+        b.btnChannelStable.setOnClickListener { setUpdateChannel(UpdateManager.CHANNEL_STABLE) }
+        b.btnUpdateCheck.setOnClickListener { checkForUpdates(manual = true) }
+        b.btnUpdateInstall.setOnClickListener { downloadAndInstall() }
+
+        if (UpdateManager.shouldAutoCheck(this)) {
+            ui.postDelayed({ checkForUpdates(manual = false) }, 1500)
+        }
+    }
+
+    private fun renderUpdateCard() {
+        val ch = UpdateManager.channel(this)
+        b.updateVersion.text = UpdateManager.installedVersionLine()
+        b.btnChannelBeta.alpha = if (ch == UpdateManager.CHANNEL_BETA) 1f else 0.45f
+        b.btnChannelStable.alpha = if (ch == UpdateManager.CHANNEL_STABLE) 1f else 0.45f
+        if (!updateBusy && pendingUpdate == null) {
+            b.updateStatus.text = "$ch channel • " +
+                if (UpdateManager.lastCheck(this) == 0L) "not checked yet" else "checked"
+        }
+    }
+
+    private fun setUpdateChannel(ch: String) {
+        if (updateBusy) return
+        UpdateManager.setChannel(this, ch)
+        pendingUpdate = null
+        b.btnUpdateInstall.visibility = View.GONE
+        renderUpdateCard()
+        toast("Update channel: $ch")
+        checkForUpdates(manual = true)
+    }
+
+    private fun checkForUpdates(manual: Boolean) {
+        if (updateBusy) return
+        updateBusy = true
+        val ch = UpdateManager.channel(this)
+        b.updateStatus.text = "checking $ch releases…"
+        Thread {
+            val latest = runCatching { UpdateManager.latest(applicationContext, ch) }.getOrNull()
+            val newer = latest?.takeIf { it.isNewerThanThisApp }
+            runOnUiThread {
+                updateBusy = false
+                pendingUpdate = newer
+                when {
+                    newer == null && latest == null ->
+                        b.updateStatus.text = "could not reach GitHub (offline?)"
+                    newer == null -> {
+                        val tag = latest?.tag ?: "?"
+                        val suffix = if (latest?.prerelease == true) " (beta)" else ""
+                        b.updateStatus.text = "up to date • newest is $tag$suffix"
+                    }
+                    else -> {
+                        b.updateStatus.text = "available: ${newer.tag}" +
+                            (if (newer.prerelease) " (beta)" else "") +
+                            " • ${newer.assetName}"
+                        b.btnUpdateInstall.visibility = View.VISIBLE
+                        b.btnUpdateInstall.text = "DOWNLOAD & INSTALL ${newer.versionName}"
+                    }
+                }
+                if (manual && newer == null && latest != null) toast("Already up to date")
+            }
+        }.start()
+    }
+
+    private fun downloadAndInstall() {
+        val rel = pendingUpdate ?: return
+        if (updateBusy) return
+        updateBusy = true
+        b.btnUpdateInstall.isEnabled = false
+        b.updateStatus.text = "downloading ${rel.assetName}…"
+
+        Thread {
+            val existing = UpdateManager.installedOrDownloaded(applicationContext, rel)
+            val apk = existing ?: UpdateManager.download(applicationContext, rel) { pct ->
+                runOnUiThread {
+                    b.updateStatus.text = if (pct < 0) "downloading ${rel.assetName}…"
+                    else "downloading ${rel.assetName}… $pct%"
+                }
+            }
+            runOnUiThread {
+                updateBusy = false
+                b.btnUpdateInstall.isEnabled = true
+                if (apk == null) {
+                    b.updateStatus.text = "download failed — try again"
+                    toast("Download failed")
+                    return@runOnUiThread
+                }
+                val digest = UpdateManager.sha256(apk)
+                b.updateStatus.text = "downloaded ${apk.name} (${apk.length() / 1024} KB)\n" +
+                    "sha256 ${digest.take(16)}…"
+                if (!UpdateManager.canInstall(this)) {
+                    toast("Allow \"install unknown apps\" for OHL, then tap again")
+                    UpdateManager.openInstallPermission(this)
+                    return@runOnUiThread
+                }
+                if (UpdateManager.install(this, apk)) {
+                    b.updateStatus.text = "installer opened — confirm the update"
+                    log("Update ${rel.tag} handed to the system installer")
+                } else {
+                    toast("Could not open the installer")
+                }
+            }
+        }.start()
     }
 
     /** Wire the per-sensor rate slider, shown only for rate-adjustable modules. */
