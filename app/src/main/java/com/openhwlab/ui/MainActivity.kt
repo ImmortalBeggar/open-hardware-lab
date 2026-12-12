@@ -122,6 +122,10 @@ class MainActivity : AppCompatActivity() {
         // while the app is visible (required for camera/mic from the background).
         if (OpenHwLabService.running) OpenHwLabService.refreshForegroundTypes(this)
         ui.post(ticker)
+        // 6 h update auto-check: when you come back to the app, check GitHub once.
+        if (UpdateManager.shouldAutoCheck(this)) {
+            ui.postDelayed({ checkForUpdates(manual = false) }, 1500)
+        }
     }
     override fun onPause() { super.onPause(); ui.removeCallbacks(ticker) }
 
