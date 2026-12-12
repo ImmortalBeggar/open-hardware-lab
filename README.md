@@ -1,4 +1,4 @@
-# Open Hardware Lab (OHWLab)
+# Open Hardware Lab (OHL)
 
 > **Live site:** https://immortalbeggar.github.io/open-hardware-lab/ — a shareable product page
 > with features, demo and roadmap.
@@ -340,7 +340,7 @@ python3 ~/ohl.py about
 **Author:** Gorky Abrol (ImmortalBeggar) and friends — issues and pull requests welcome.
 Telegram: [Fellow cultivators chat group](https://t.me/Fellow_cultivators_chat_group)
 
-Software is **MIT** licensed. Public observatory datasets produced with OHWLab are intended to
+Software is **MIT** licensed. Public observatory datasets produced with OHL are intended to
 be shared under **CC BY-SA 4.0**, per the blueprint.
 
 ## Tests

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Open Hardware Lab (OHWLab) - Termux / shell SDK.  Zero dependencies.
+Open Hardware Lab (OHL) - Termux / shell SDK.  Zero dependencies.
 
 Transport: TCP 127.0.0.1:47820 (loopback only) + shared token.
 The daemon writes the token to Downloads/ohl_token.txt; this client finds it automatically.
@@ -435,7 +435,7 @@ def build_manifest(ohl: OpenHardwareLab) -> Dict[str, Any]:
 
 def _citation(name: str) -> str:
     return (
-        "@misc{ohwlab,\n"
+        "@misc{ohl,\n"
         f"  title        = {{Open Hardware Lab experiment: {name}}},\n"
         "  author       = {Gorky Abrol (ImmortalBeggar) and friends},\n"
         f"  year         = {{{datetime.date.today().year}}},\n"
