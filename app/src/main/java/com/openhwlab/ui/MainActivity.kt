@@ -5,7 +5,9 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.graphics.Typeface
@@ -89,6 +91,7 @@ class MainActivity : AppCompatActivity() {
         bindUpdateCard()
         bindAccessCard()
         bindPresets()
+        bindDrawer()
         val lastPreset = PresetStore.last(this)
         if (lastPreset != null && PresetStore.list(this).contains(lastPreset)) {
             applyPreset(lastPreset)
@@ -640,6 +643,44 @@ class MainActivity : AppCompatActivity() {
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
+    /* ---------------- drawer + links ---------------- */
+
+    private fun bindDrawer() {
+        b.btnDrawerMenu.setOnClickListener { toggleDrawer(true) }
+        b.drawerScrim.setOnClickListener { toggleDrawer(false) }
+        b.drawerGithub.setOnClickListener { toggleDrawer(false); openUrl("https://github.com/ImmortalBeggar") }
+        b.drawerGmail.setOnClickListener { toggleDrawer(false); openUrl("https://mail.google.com") }
+        b.drawerTelegram.setOnClickListener { toggleDrawer(false); openUrl("https://t.me/Fellow_cultivators_chat_group") }
+        b.drawerDrive.setOnClickListener { toggleDrawer(false); openUrl("https://drive.google.com") }
+        b.drawerTermux.setOnClickListener { toggleDrawer(false); openUrl("https://termux.com") }
+        b.drawerXchat.setOnClickListener { toggleDrawer(false); openUrl("https://xchat.com") }
+        // About card links: open in the browser; they are also text-selectable so they can be copied.
+        b.aboutGithub.setOnClickListener { openUrl("https://github.com/ImmortalBeggar/open-hardware-lab") }
+        b.aboutTelegram.setOnClickListener { openUrl("https://t.me/Fellow_cultivators_chat_group") }
+        b.aboutDocs.setOnClickListener { openUrl("https://immortalbeggar.github.io/open-hardware-lab/") }
+    }
+
+    private fun toggleDrawer(open: Boolean) {
+        val root = b.drawerRoot
+        val panel = b.drawerPanel
+        val scrim = b.drawerScrim
+        if (open) {
+            panel.animate().translationX(0f).setDuration(200).start()
+            scrim.animate().alpha(0.5f).setDuration(200).start()
+            root.visibility = View.VISIBLE
+        } else {
+            panel.animate().translationX(-panel.width.toFloat()).setDuration(200)
+            scrim.animate().alpha(0f).setDuration(200)
+            root.visibility = View.GONE
+        }
+    }
+
+    private fun openUrl(url: String) {
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        if (i.resolveActivity(packageManager) != null) startActivity(i)
+        else toast("No browser installed for $url")
+    }
+
     /* ---------------- presets ---------------- */
 
     private fun bindPresets() {
@@ -970,7 +1011,7 @@ class MainActivity : AppCompatActivity() {
         b.aboutProtocol.text = "OHWL v2 • 127.0.0.1:${TokenStore.DEFAULT_PORT} • token: Downloads/${TokenStore.FILE_NAME}"
         b.aboutLicense.text = "MIT License • © 2026 Gorky Abrol (ImmortalBeggar) and friends"
         b.aboutAuthor.text = "By Gorky Abrol (ImmortalBeggar) & friends • Telegram: t.me/Fellow_cultivators_chat_group"
-        b.aboutLinks.text = "github.com/ImmortalBeggar/open-hardware-lab • docs in README.md"
+
         b.aboutTips.text = "TIPS: ask for snapshots anytime (ohl sensors) • per-sensor rate sliders set the true sample rate • " +
             "delay control sets an explicit listener delay in ms (auto follows the rate)"
         b.aboutAdvanced.text = "ADVANCED: ohl logs <n> • recent log lines • ohl scan • hardware inventory • " +

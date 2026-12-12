@@ -391,4 +391,25 @@ else
   fail=1
 fi
 
+# --- drawer + link handling --------------------------------------------------
+LAY="$ROOT/app/src/main/res/layout/activity_main.xml"
+UI="$ROOT/app/src/main/java/com/openhwlab/ui/MainActivity.kt"
+
+if grep -q "btnDrawerMenu" "$LAY" && grep -q "drawerRoot" "$LAY" \
+   && grep -q "toggleDrawer" "$UI"; then
+  echo "ok   drawer-toggle"
+else
+  echo "FAIL drawer-toggle"
+  fail=1
+fi
+
+# About links are clickable and open the browser.
+if grep -q "aboutGithub" "$LAY" && grep -q "openUrl" "$UI" \
+   && grep -q "textIsSelectable" "$LAY"; then
+  echo "ok   about-links-clickable"
+else
+  echo "FAIL about-links-clickable"
+  fail=1
+fi
+
 exit $fail
