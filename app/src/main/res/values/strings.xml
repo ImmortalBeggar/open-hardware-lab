@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">Open Hardware Lab</string>
+    <string name="start_service">Start service</string>
+    <string name="stop_service">Stop service</string>
+    <string name="dont_panic">DON\'T PANIC</string>
+    <string name="reset_panic">Reset panic</string>
+    <string name="scan">Rescan</string>
+    <string name="refresh">Refresh</string>
+    <string name="enable_defaults">Enable safe defaults</string>
+    <string name="disable_all">Disable all modules</string>
+    <string name="copy_termux_cmd">Copy Termux command</string>
+    <string name="view_license">View MIT license</string>
+    <string name="copy_license">Copy license</string>
+    <string name="touch_service_description">Lets Open Hardware Lab observe hardware buttons and, when you ask for it, tap positions. Key events are never blocked and touch capture is off by default.</string>
+    <string name="touch_title">Touch &amp; buttons</string>
+    <string name="touch_enable_service">Enable accessibility service</string>
+    <string name="touch_capture_on">Capture touch for 30s</string>
+    <string name="touch_capture_off">Stop capture</string>
+    <string name="open_help">Help &amp; info</string>
+</resources>

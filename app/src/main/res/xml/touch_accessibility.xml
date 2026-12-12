@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Accessibility config for global button + digitizer observation.
+  No custom gesture handling, no view filtering: the daemon only needs raw input events.
+  canRequestFilterKeyEvents lets onKeyEvent fire while the user keeps normal button behaviour
+  (the service always returns false, i.e. "not consumed").
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeAllMask"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagRequestFilterKeyEvents"
+    android:canRequestFilterKeyEvents="true"
+    android:canRetrieveWindowContent="false"
+    android:description="@string/touch_service_description"
+    android:notificationTimeout="0" />
