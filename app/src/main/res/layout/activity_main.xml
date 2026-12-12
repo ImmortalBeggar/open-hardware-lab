@@ -20,7 +20,7 @@
             android:layout_width="26dp"
             android:layout_height="26dp"
             android:contentDescription="logo"
-            android:src="@drawable/ic_owl" />
+            android:src="@drawable/ic_owl_mark" />
 
         <LinearLayout
             android:layout_width="0dp"

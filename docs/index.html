@@ -9,6 +9,11 @@
 <meta property="og:description" content="Every phone is a lab. Script your phone's sensors, GPU, camera, radios and more from any shell — no root, no cloud." />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://immortalbeggar.github.io/open-hardware-lab/" />
+<meta property="og:image" content="https://immortalbeggar.github.io/open-hardware-lab/owl.png" />
+<meta name="twitter:card" content="summary" />
+<meta name="twitter:image" content="https://immortalbeggar.github.io/open-hardware-lab/owl.png" />
+<link rel="icon" type="image/png" href="owl.png" />
+<link rel="apple-touch-icon" href="owl.png" />
 <style>
   :root{
     --bg:#0B0F14; --bg2:#0E141B; --card:#141A22; --card2:#18202A;
@@ -39,7 +44,7 @@
   nav{position:sticky;top:0;z-index:50;backdrop-filter:blur(14px);background:rgba(11,15,20,.72);border-bottom:1px solid var(--line)}
   nav .wrap{display:flex;align-items:center;justify-content:space-between;height:64px}
   .logo{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.04em}
-  .logo .pulse{width:14px;height:14px;border-radius:4px;background:var(--accent);box-shadow:0 0 18px var(--accent);animation:pulse 2s ease-in-out infinite}
+  .logo .owl{width:34px;height:34px;border-radius:50%;display:block;box-shadow:0 0 0 1px var(--line),0 0 22px rgba(76,201,240,.22)}
   @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(.75)}}
   .logo b{color:var(--text)}
   .logo span{color:var(--dim);font-weight:400}
@@ -142,19 +147,7 @@
 <nav>
   <div class="wrap">
     <div class="logo">
-      <svg class="owl" viewBox="0 0 100 100" aria-hidden="true">
-        <defs><linearGradient id="owlbody" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stop-color="#4CC9F0"/><stop offset="1" stop-color="#7C5CFF"/>
-        </linearGradient></defs>
-        <polygon points="36,40 39,15 48,35" fill="url(#owlbody)"/>
-        <polygon points="64,40 61,15 52,35" fill="url(#owlbody)"/>
-        <path d="M50 26 C35 26 24 37 24 52 C24 67 35 78 50 78 C65 78 76 67 76 52 C76 37 65 26 50 26 Z" fill="url(#owlbody)"/>
-        <circle cx="39" cy="50" r="8.2" fill="#E6EDF3"/>
-        <circle cx="61" cy="50" r="8.2" fill="#E6EDF3"/>
-        <circle cx="41" cy="50" r="3.4" fill="#0B0F14"/>
-        <circle cx="63" cy="50" r="3.4" fill="#0B0F14"/>
-        <polygon points="45,61 55,61 50,69" fill="#F4C95D"/>
-      </svg>
+      <img class="owl" src="owl.png" alt="Open Hardware Lab owl mascot" width="34" height="34"/>
       <b>OPEN HARDWARE LAB</b><span>/ OHL</span></div>
     <div class="links">
       <a href="#features">Features</a>
