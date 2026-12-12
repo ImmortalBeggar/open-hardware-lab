@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>OHL Dashboard — prototype</title>
+<style>
+  :root{
+    --bg:#0B0F14; --bg2:#0E141B; --card:#141A22; --card2:#18202A;
+    --line:#263241; --line2:#324155; --text:#E6EDF3; --dim:#9AA7B4; --dim2:#6B7785;
+    --accent:#4CC9F0; --accent2:#7C5CFF; --ok:#3DDC97; --warn:#F4C95D; --danger:#FF5D6C;
+    --mono:"SFMono-Regular",ui-monospace,"JetBrains Mono","Fira Code",Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;
+       -webkit-font-smoothing:antialiased;overflow:hidden}
+  .app{display:flex;flex-direction:column;height:100dvh}
+
+  /* ---------- top bar ---------- */
+  header{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);
+         background:var(--bg2);flex:0 0 auto}
+  .mark{width:26px;height:26px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 1px var(--line)}
+  .title{font-weight:700;letter-spacing:.03em;font-size:13px}
+  .title span{color:var(--dim);font-weight:400}
+  .grow{flex:1}
+  .pill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;
+        border:1px solid var(--line);background:var(--card);font-size:12px;color:var(--dim);
+        font-family:var(--mono);white-space:nowrap}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--dim2);flex:0 0 auto}
+  .dot.up{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+  .dot.down{background:var(--danger);box-shadow:0 0 10px var(--danger)}
+  .dot.wait{background:var(--warn);animation:blink 1s infinite}
+  @keyframes blink{50%{opacity:.3}}
+
+  /* ---------- tabs ---------- */
+  nav{display:flex;gap:4px;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--bg2);
+      overflow-x:auto;flex:0 0 auto;scrollbar-width:none}
+  nav::-webkit-scrollbar{display:none}
+  nav button{background:none;border:1px solid transparent;color:var(--dim);font-size:12.5px;
+             font-weight:600;padding:7px 12px;border-radius:9px;cursor:pointer;white-space:nowrap;
+             font-family:var(--sans)}
+  nav button:hover{color:var(--text)}
+  nav button.on{color:#04121A;background:linear-gradient(135deg,var(--accent),var(--accent2));
+                border-color:transparent}
+
+  /* ---------- panels ---------- */
+  main{flex:1;overflow-y:auto;overflow-x:hidden;padding:14px;-webkit-overflow-scrolling:touch}
+  .panel{display:none}
+  .panel.on{display:block}
+  .grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(148px,1fr))}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+  .card h3{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim2);
+           margin-bottom:9px;font-weight:700}
+  .kv{display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:13px;
+      border-bottom:1px solid rgba(38,50,65,.5)}
+  .kv:last-child{border-bottom:none}
+  .kv b{font-weight:600}
+  .kv span{color:var(--dim);font-family:var(--mono);font-size:12.5px;text-align:right;
+           max-width:62%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .big{font-size:26px;font-weight:700;font-family:var(--mono);letter-spacing:-.02em}
+  .sub{font-size:11.5px;color:var(--dim2);margin-top:2px}
+
+  /* ---------- chart ---------- */
+  .chartbox{position:relative;height:190px;margin-top:4px}
+  canvas{width:100%;height:100%;display:block}
+  .axis{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10.5px;
+        color:var(--dim2);margin-top:6px}
+  .legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;font-size:12px;color:var(--dim)}
+  .legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}
+
+  /* ---------- module rows ---------- */
+  .row{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--card);
+       border:1px solid var(--line);border-radius:12px;margin-bottom:7px}
+  .row .id{font-family:var(--mono);font-size:11.5px;color:var(--dim2);min-width:38px}
+  .row .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+  .row .cat{font-size:10.5px;color:var(--dim2);text-transform:uppercase;letter-spacing:.06em}
+  .sw{position:relative;width:42px;height:24px;border-radius:999px;background:var(--line2);
+      border:none;cursor:pointer;flex:0 0 auto;transition:.16s}
+  .sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;
+             background:var(--text);transition:.16s}
+  .sw.on{background:var(--ok)}
+  .sw.on::after{left:21px;background:#04121A}
+  .search{width:100%;padding:10px 12px;border-radius:11px;border:1px solid var(--line);
+          background:var(--card);color:var(--text);font-size:13px;font-family:var(--mono);
+          margin-bottom:10px;outline:none}
+  .search:focus{border-color:var(--accent)}
+  .presets{display:flex;gap:7px;margin-bottom:12px;flex-wrap:wrap}
+  .presets button{padding:8px 12px;border-radius:10px;border:1px solid var(--line);
+                  background:var(--card2);color:var(--dim);font-size:12px;font-weight:600;cursor:pointer}
+  .presets button:hover{color:var(--text);border-color:var(--accent)}
+
+  /* ---------- logs ---------- */
+  .logs{font-family:var(--mono);font-size:11.5px;line-height:1.65;background:#080C11;
+        border:1px solid var(--line);border-radius:12px;padding:12px;white-space:pre-wrap;
+        word-break:break-word;color:#B9C6D3;min-height:320px;max-height:60vh;overflow:auto}
+
+  /* ---------- banner ---------- */
+  .banner{display:none;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:12px;
+          background:rgba(255,93,108,.1);border:1px solid rgba(255,93,108,.35);
+          color:#FFC3C8;font-size:12.5px;margin-bottom:12px;line-height:1.5}
+  .banner.on{display:flex}
+  .banner b{color:#fff}
+  .banner code{font-family:var(--mono);background:rgba(0,0,0,.35);padding:1px 5px;border-radius:5px}
+
+  .empty{color:var(--dim2);font-size:12.5px;padding:18px;text-align:center}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <img class="mark" src="owl-128.png" alt="" onerror="this.style.display='none'"/>
+    <div class="title">OHL <span>/ dashboard</span></div>
+    <div class="grow"></div>
+    <div class="pill" id="statusPill"><span class="dot wait" id="statusDot"></span><span id="statusText">connecting…</span></div>
+  </header>
+
+  <nav>
+    <button data-tab="live" class="on">Live</button>
+    <button data-tab="sensors">Sensors</button>
+    <button data-tab="modules">Modules</button>
+    <button data-tab="device">Device</button>
+    <button data-tab="logs">Logs</button>
+  </nav>
+
+  <main>
+    <div class="banner" id="banner"><div id="bannerText"></div></div>
+
+    <!-- LIVE -->
+    <section class="panel on" id="p-live">
+      <div class="card" style="margin-bottom:12px">
+        <h3>Live stream</h3>
+        <div class="presets" id="livePresets"></div>
+        <div class="chartbox"><canvas id="chart"></canvas></div>
+        <div class="axis"><span id="axLeft">—</span><span id="axRight">now</span></div>
+        <div class="legend" id="legend"></div>
+        <div class="sub" id="rateNote" style="margin-top:8px">idle</div>
+      </div>
+      <div class="grid" id="liveStats"></div>
+    </section>
+
+    <!-- SENSORS -->
+    <section class="panel" id="p-sensors">
+      <input class="search" id="sensorSearch" placeholder="filter sensors…"/>
+      <div class="presets">
+        <button data-preset="on">ENABLE ALL</button>
+        <button data-preset="off">DISABLE ALL</button>
+        <button data-preset="max">MAX RATE</button>
+        <button data-preset="snap">SNAPSHOT</button>
+      </div>
+      <div id="sensorList"><div class="empty">loading…</div></div>
+    </section>
+
+    <!-- MODULES -->
+    <section class="panel" id="p-modules">
+      <input class="search" id="modSearch" placeholder="filter modules…"/>
+      <div id="modList"><div class="empty">loading…</div></div>
+    </section>
+
+    <!-- DEVICE -->
+    <section class="panel" id="p-device">
+      <div class="grid" id="deviceGrid"></div>
+    </section>
+
+    <!-- LOGS -->
+    <section class="panel" id="p-logs">
+      <div class="presets">
+        <button id="logRefresh">REFRESH</button>
+        <button id="logFollow">FOLLOW: ON</button>
+      </div>
+      <div class="logs" id="logBox">—</div>
+    </section>
+  </main>
+</div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const state = {
+  connected:false, modules:[], sensors:[], liveMod:null, ws:null,
+  series:{}, follow:true, tab:"live"
+};
+
+/* ---------------- api ---------------- */
+async function api(path, opts){
+  const r = await fetch(path, opts);
+  if(!r.ok){
+    let t = await r.text();
+    throw new Error(t.slice(0,300));
+  }
+  return r.headers.get("content-type")?.includes("json") ? r.json() : r.text();
+}
+async function pollStatus(){
+  try{
+    const s = await api("/api/status");
+    state.connected = !!s.connected;
+    setStatus(s.connected ? "up" : "down",
+              s.connected ? `daemon · ${s.latency_ms}ms` : "daemon down");
+    if(!s.connected) showBanner(s.error);
+    else hideBanner();
+    return s;
+  }catch(e){
+    setStatus("down","bridge down");
+    showBanner("Bridge not reachable. Is <code>bridge.py</code> running? "+e.message);
+    return {connected:false};
+  }
+}
+function setStatus(cls, text){
+  $("#statusDot").className = "dot " + (cls==="up"?"up":cls==="down"?"down":"wait");
+  $("#statusText").textContent = text;
+}
+function showBanner(html){
+  $("#bannerText").innerHTML = "<b>Not connected.</b> " + (html||"");
+  $("#banner").classList.add("on");
+}
+function hideBanner(){ $("#banner").classList.remove("on"); }
+
+/* ---------------- tabs ---------------- */
+$$("nav button").forEach(b => b.onclick = () => selectTab(b.dataset.tab));
+function selectTab(t){
+  state.tab = t;
+  $$("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab===t));
+  $$(".panel").forEach(p => p.classList.toggle("on", p.id === "p-"+t));
+  if(t==="modules") loadModules();
+  if(t==="sensors") loadSensors();
+  if(t==="device") loadDevice();
+  if(t==="logs") loadLogs();
+}
+
+/* ---------------- modules ---------------- */
+let modCache = null;
+async function loadModules(force){
+  if(modCache && !force) return renderModules();
+  try{
+    const data = await api("/api/modules");
+    modCache = normalizeModules(data);
+    renderModules();
+  }catch(e){
+    $("#modList").innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+  }
+}
+function normalizeModules(data){
+  // tolerate shape drift: {modules:[...]} or {modules:{id:...}} or [...]
+  let list = Array.isArray(data) ? data : (data.modules || data.items || []);
+  if(!Array.isArray(list) && typeof list === "object")
+    list = Object.entries(list).map(([k,v]) => Object.assign({id:k}, v));
+  return list.map(m => ({
+    id: m.id ?? m.module ?? m.mod_id,
+    name: m.name ?? m.title ?? ("module " + (m.id ?? "?")),
+    category: m.category ?? m.cat ?? m.group ?? "",
+    enabled: !!(m.enabled ?? m.on ?? m.active),
+    description: m.description ?? m.desc ?? ""
+  })).filter(m => m.id !== undefined);
+}
+function hexId(id){
+  if(typeof id === "number") return "0x" + id.toString(16).padStart(2,"0");
+  const n = Number(id); return Number.isFinite(n) ? "0x"+n.toString(16).padStart(2,"0") : String(id);
+}
+function renderModules(){
+  const q = $("#modSearch").value.trim().toLowerCase();
+  const rows = modCache.filter(m => !q ||
+      (m.name+" "+m.category+" "+hexId(m.id)).toLowerCase().includes(q));
+  if(!rows.length){ $("#modList").innerHTML = `<div class="empty">no modules match</div>`; return; }
+  $("#modList").innerHTML = rows.map(m => `
+    <div class="row">
+      <span class="id">${hexId(m.id)}</span>
+      <span class="name">${esc(m.name)}<br><span class="cat">${esc(m.category)}</span></span>
+      <button class="sw ${m.enabled?"on":""}" data-mod="${esc(String(m.id))}" data-on="${m.enabled?1:0}"></button>
+    </div>`).join("");
+  $$("#modList .sw").forEach(sw => sw.onclick = () => toggleModule(sw));
+}
+async function toggleModule(sw){
+  const id = sw.dataset.mod, enable = sw.dataset.on !== "1";
+  sw.disabled = true;
+  try{
+    await api("/api/toggle", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({module: Number(id), enable})});
+    sw.dataset.on = enable ? "1":"0";
+    sw.classList.toggle("on", enable);
+  }catch(e){
+    showBanner(esc(e.message));
+  }finally{ sw.disabled = false; }
+}
+
+/* ---------------- sensors ---------------- */
+async function loadSensors(){
+  if(modCache) { state.sensors = modCache.filter(isSensor); return renderSensors(); }
+  try{
+    const data = await api("/api/modules");
+    modCache = normalizeModules(data);
+    state.sensors = modCache.filter(isSensor);
+    renderSensors();
+  }catch(e){
+    $("#sensorList").innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+  }
+}
+function isSensor(m){
+  const c = (m.category||"").toLowerCase();
+  return c.includes("sensor") || c.includes("motion") || c.includes("mic") ||
+         /accel|gyro|magnet|baro|light|proxim|heart|press|temp|humid|step|rotat|lux/i.test(m.name);
+}
+function renderSensors(){
+  const q = $("#sensorSearch").value.trim().toLowerCase();
+  const rows = state.sensors.filter(m => !q || (m.name+" "+m.category).toLowerCase().includes(q));
+  if(!rows.length){
+    $("#sensorList").innerHTML = `<div class="empty">no sensors reported (is the app running?)</div>`;
+    return;
+  }
+  $("#sensorList").innerHTML = rows.map(m => `
+    <div class="row">
+      <span class="id">${hexId(m.id)}</span>
+      <span class="name">${esc(m.name)}<br><span class="cat">${esc(m.category)}</span></span>
+      <button class="sw ${m.enabled?"on":""}" data-mod="${esc(String(m.id))}" data-on="${m.enabled?1:0}"></button>
+    </div>`).join("");
+  $$("#sensorList .sw").forEach(sw => sw.onclick = () => toggleModule(sw));
+}
+$$("[data-preset]").forEach(b => b.onclick = async () => {
+  const p = b.dataset.preset;
+  if(p==="snap"){ try{ await api("/api/snapshot_all"); loadSensors(); }catch(e){ showBanner(esc(e.message)); } return; }
+  const target = state.sensors;
+  for(const m of target){
+    const enable = p==="on" ? true : p==="off" ? false : m.enabled;
+    try{
+      await api("/api/toggle", {method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({module: Number(m.id), enable})});
+      m.enabled = enable;
+    }catch(e){ break; }
+  }
+  renderSensors();
+});
+
+/* ---------------- device ---------------- */
+async function loadDevice(){
+  const g = $("#deviceGrid");
+  g.innerHTML = `<div class="empty">probing…</div>`;
+  const [info, scan] = await Promise.allSettled([api("/api/info"), api("/api/scan")]);
+  const d = info.status === "fulfilled" ? info.value : {};
+  const sc = scan.status === "fulfilled" ? scan.value : {};
+  if(info.status !== "fulfilled" && scan.status !== "fulfilled"){
+    g.innerHTML = `<div class="empty">${esc(info.reason?.message || "probe failed")}</div>`;
+    return;
+  }
+  const kv = (k, v) => `<div class="kv"><b>${esc(k)}</b><span>${esc(String(v ?? "—"))}</span></div>`;
+
+  // the daemon's scan uses deviceModel/sdkInt/abis/sensorCount; the mock uses model/device/tier
+  const dev = [
+    ["model", sc.deviceModel ?? sc.model],
+    ["vendor", sc.manufacturer],
+    ["codename", sc.device],
+    ["SoC", sc.soc],
+    ["Android", sc.release ?? sc.android],
+    ["SDK", sc.sdkInt ?? sc.sdk],
+    ["ABI", Array.isArray(sc.abis) ? sc.abis[0] : sc.abi],
+    ["tier", sc.tier],
+    ["RAM", sc.totalRamMb != null ? sc.totalRamMb + " MB" : undefined],
+    ["sensors", sc.sensorCount ?? sc.sensors],
+    ["max rate", sc.maxSampleHz != null ? sc.maxSampleHz + " Hz" : undefined],
+    ["max modules", sc.maxConcurrentModules],
+  ].filter(([, v]) => v !== undefined && v !== null && v !== "" && !Array.isArray(v));
+  const run = [
+    ["version", d.version], ["protocol", d.protocol], ["port", d.port],
+    ["modules on", d.enabledCount], ["modules total", d.moduleCount],
+    ["requests", d.requestsServed], ["streams", d.streams],
+    ["thermal", d.thermal], ["panicked", d.panicked],
+  ].filter(([, v]) => v !== undefined && v !== null);
+  const caps = Object.entries(sc.capabilities || {})
+    .filter(([, v]) => v === true).map(([k]) => kv(k, "yes")).join("");
+
+  const cards = [
+    ["Device", dev.map(([k, v]) => kv(k, v)).join("")],
+    ["Runtime", run.map(([k, v]) => kv(k, v)).join("")],
+    ["Capabilities", caps],
+  ].filter(([, body]) => body);
+
+  g.innerHTML = cards.length
+    ? cards.map(([t, body]) => `<div class="card"><h3>${t}</h3>${body}</div>`).join("")
+    : `<div class="empty">no device info yet</div>`;
+
+  // extra: sensor snapshot as live cards
+  try{
+    const snap = await api("/api/snapshot_all");
+    const rows = (snap.snapshots || []).slice(0, 9);
+    if(rows.length){
+      g.insertAdjacentHTML("beforeend", rows.map(r => `
+        <div class="card"><h3>${esc(hexId(r.id))} · ${esc(r.name||r.key)}</h3>
+          <div class="big">${r.values?.length ? fmt(r.values[0]) : "—"}</div>
+          <div class="sub">${(r.values||[]).map(fmt).join("  ")}</div></div>`).join(""));
+    }
+  }catch(_){}
+}
+/* ---------------- logs ---------------- */
+async function loadLogs(){
+  try{
+    const t = await api("/api/logs?n=300");
+    const box = $("#logBox");
+    const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+    box.textContent = t || "—";
+    if(atBottom || state.follow) box.scrollTop = box.scrollHeight;
+  }catch(e){ $("#logBox").textContent = e.message; }
+}
+$("#logRefresh").onclick = loadLogs;
+$("#logFollow").onclick = (e) => {
+  state.follow = !state.follow;
+  e.target.textContent = "FOLLOW: " + (state.follow?"ON":"OFF");
+};
+
+/* ---------------- live streaming ---------------- */
+const PRESETS = [
+  {label:"ACCEL", mods:[0x05]},
+  {label:"GYRO", mods:[0x06]},
+  {label:"MAG", mods:[0x04]},
+  {label:"ACCEL+GYRO", mods:[0x05,0x06]},
+];
+function buildLivePresets(){
+  $("#livePresets").innerHTML = PRESETS.map((p,i) =>
+    `<button data-i="${i}">${p.label}</button>`).join("");
+  $$("#livePresets button").forEach(b => b.onclick = () => startStream(PRESETS[+b.dataset.i]));
+}
+function startStream(preset){
+  stopStream();
+  state.liveMod = preset;
+  state.series = {};
+  preset.mods.forEach(m => state.series[m] = {t:[], v:[], color: colorFor(m)});
+  const url = `${location.protocol==="https:"?"wss":"ws"}://${location.host}/ws?mods=${
+    preset.mods.map(m=>"0x"+m.toString(16)).join(",")}&hz=0`;
+  const ws = new WebSocket(url);
+  state.ws = ws;
+  ws.onopen = () => $("#rateNote").textContent = "streaming " + preset.label.toLowerCase() + "…";
+  ws.onmessage = ev => handleWs(JSON.parse(ev.data));
+  ws.onerror = () => $("#rateNote").textContent = "stream error — is the daemon running?";
+  ws.onclose = () => { if(state.ws===ws) $("#rateNote").textContent = "stream closed"; };
+  renderLegend();
+}
+function stopStream(){
+  if(state.ws){ try{ state.ws.close(); }catch(_){} state.ws = null; }
+}
+const MAXPTS = 600;
+const counts = {};
+function handleWs(msg){
+  if(msg.type === "error"){ $("#rateNote").textContent = msg.error; return; }
+  if(msg.type !== "sample") return;
+  const s = state.series[msg.module];
+  if(!s) return;
+  const t = msg.ts/1e9;
+  s.t.push(t); s.v.push(msg.values);
+  if(s.t.length > MAXPTS){ s.t.shift(); s.v.shift(); }
+  counts[msg.module] = (counts[msg.module]||0)+1;
+  drawChart();
+  updateLiveStats(msg);
+}
+function colorFor(m){
+  return {0x04:"#4CC9F0",0x05:"#3DDC97",0x06:"#7C5CFF",0x07:"#F4C95D",0x08:"#FF9F1C",0x09:"#FF5D6C"}[m] || "#9AA7B4";
+}
+function legendName(m){
+  return {0x04:"mag",0x05:"accel",0x06:"gyro",0x07:"baro",0x08:"light",0x09:"prox"}[m] || hexId(m);
+}
+function renderLegend(){
+  $("#legend").innerHTML = Object.entries(state.series).map(([m,s]) =>
+    `<span><i style="background:${s.color}"></i>${legendName(+m)}</span>`).join("");
+}
+
+/* ---------------- canvas chart ---------------- */
+const cv = $("#chart");
+function drawChart(){
+  const dpr = Math.min(window.devicePixelRatio||1, 2);
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if(cv.width !== w*dpr || cv.height !== h*dpr){ cv.width = w*dpr; cv.height = h*dpr; }
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+
+  // grid
+  ctx.strokeStyle = "rgba(38,50,65,.75)"; ctx.lineWidth = 1;
+  for(let i=0;i<=4;i++){
+    const y = Math.round(h*i/4)+.5;
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke();
+  }
+
+  const all = Object.values(state.series).flatMap(s => s.v.flat()).filter(v => Number.isFinite(v));
+  if(!all.length){ axs("—","now"); return; }
+  let min = Math.min(...all), max = Math.max(...all);
+  if(min === max){ min -= 1; max += 1; }
+  const pad = (max-min)*0.1; min -= pad; max += pad;
+
+  const tAll = Object.values(state.series).flatMap(s => s.t);
+  let t0 = Math.min(...tAll), t1 = Math.max(...tAll);
+  if(!(t1 > t0)) t1 = t0 + 1;
+
+  for(const [, s] of Object.entries(state.series)){
+    if(!s.t.length) continue;
+    const axes = s.v[0]?.length || 1;
+    for(let a=0; a<axes; a++){
+      ctx.beginPath();
+      ctx.strokeStyle = s.color;
+      ctx.globalAlpha = axes > 1 ? 0.9 : 1;
+      ctx.lineWidth = 1.6;
+      s.t.forEach((t,i) => {
+        const x = (t - t0)/(t1-t0)*w;
+        const y = h - ((s.v[i][a] - min)/(max-min))*h;
+        if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+      });
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+  axs(`${min.toFixed(2)} … ${max.toFixed(2)}`, "now");
+}
+function axs(l,r){ $("#axLeft").textContent = l; $("#axRight").textContent = r; }
+window.addEventListener("resize", () => { if(state.tab==="live") drawChart(); });
+
+function updateLiveStats(msg){
+  const m = msg.module;
+  const s = state.series[m]; if(!s) return;
+  const last = s.v[s.v.length-1] || [];
+  const axes = ["X","Y","Z"].slice(0, last.length);
+  const stats = axes.map((a,i) =>
+    `<div class="card"><h3>${legendName(m)} ${a}</h3>
+      <div class="big">${fmt(last[i])}</div><div class="sub">raw value</div></div>`).join("");
+  const n = counts[m] || 0;
+  $("#liveStats").innerHTML = stats +
+    `<div class="card"><h3>samples</h3><div class="big">${n}</div><div class="sub">last stream</div></div>`;
+}
+function fmt(v){
+  if(!Number.isFinite(v)) return "—";
+  const a = Math.abs(v);
+  if(a >= 1000 || (a < 0.01 && a > 0)) return v.toExponential(2);
+  return v.toFixed(3);
+}
+function esc(s){
+  return String(s ?? "").replace(/[&<>"']/g, c =>
+    ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+/* ---------------- boot ---------------- */
+async function boot(){
+  buildLivePresets();
+  const s = await pollStatus();
+  if(s.connected){
+    try{ modCache = normalizeModules(await api("/api/modules")); }catch(_){}
+  }
+  setInterval(pollStatus, 4000);
+  setInterval(() => { if(state.tab==="logs" && state.follow) loadLogs(); }, 2000);
+  drawChart();
+}
+boot();
+</script>
+</body>
+</html>
