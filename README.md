@@ -1,5 +1,8 @@
 # Open Hardware Lab (OHWLab)
 
+> **Live site:** https://immortalbeggar.github.io/open-hardware-lab/ — a shareable product page
+> with features, demo and roadmap.
+
 > **Vision: every phone is a lab.**
 >
 > Most people carry more sensors than a 2010 university lab had — accelerometers, gyroscopes,
