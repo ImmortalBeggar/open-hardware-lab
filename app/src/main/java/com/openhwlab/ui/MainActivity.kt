@@ -14,6 +14,7 @@ import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -27,6 +28,7 @@ import com.openhwlab.BuildConfig
 import com.openhwlab.R
 import com.openhwlab.core.AccessControl
 import com.openhwlab.core.AppCtx
+import com.openhwlab.core.PresetStore
 import com.openhwlab.core.DontPanicController
 import com.openhwlab.core.ElasticHardwareProbe
 import com.openhwlab.core.LabRecorder
@@ -86,6 +88,11 @@ class MainActivity : AppCompatActivity() {
         selectTab(Tab.DEVICE)
         bindUpdateCard()
         bindAccessCard()
+        bindPresets()
+        val lastPreset = PresetStore.last(this)
+        if (lastPreset != null && PresetStore.list(this).contains(lastPreset)) {
+            applyPreset(lastPreset)
+        }
         // Build the long module list after the first frame is drawn: startup stays instant.
         b.root.post { runCatching { buildModuleList() } }
     }
@@ -632,6 +639,78 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    /* ---------------- presets ---------------- */
+
+    private fun bindPresets() {
+        renderPresets()
+        b.btnSavePreset.setOnClickListener { showSavePresetDialog() }
+    }
+
+    private fun showSavePresetDialog() {
+        val d = AlertDialog.Builder(this)
+        d.setTitle("New preset name")
+        d.setMessage("The current enabled modules and rates become the preset.")
+        val ed = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+            hint = "e.g. exp 32"
+        }
+        d.setView(ed)
+        d.setPositiveButton("Save") { _, _ ->
+            val name = ed.text.toString().trim()
+            if (name.isEmpty()) return@setPositiveButton
+            PresetStore.save(this, name, capturePreset())
+            renderPresets()
+            toast("Preset saved: $name")
+        }
+        d.setNegativeButton("Cancel", null)
+        d.show()
+    }
+
+    private fun capturePreset(): Map<Byte, PresetStore.Entry> {
+        val out = LinkedHashMap<Byte, PresetStore.Entry>()
+        for (m in ModuleRegistry.all()) {
+            var rate: Int? = null
+            if (m is com.openhwlab.modules.DynamicSensorModule) rate = m.sampleRateHz
+            out[m.id] = PresetStore.Entry(m.isEnabled, rate)
+        }
+        return out
+    }
+
+    private fun applyPreset(name: String) {
+        val entries = PresetStore.load(this, name)
+        for ((id, e) in entries) {
+            val m = ModuleRegistry.get(id) ?: continue
+            val rc = ModuleRegistry.setModuleState(m.id, e.enabled, exposeTermux = true)
+            if (rc != 0) {
+                toast("Preset $name: ${m.displayName} failed (code $rc)")
+                continue
+            }
+            if (e.rateHz != null) {
+                val cmd = if (e.rateHz == 0) "rate max" else "rate ${e.rateHz}"
+                runCatching { m.execute(cmd.toByteArray()) }
+            }
+        }
+        renderPresets()
+    }
+
+    private fun renderPresets() {
+        val names = PresetStore.list(this)
+        val last = PresetStore.last(this)
+        b.presetStatus.text = if (names.isEmpty()) "no presets yet"
+            else "${names.size} preset${if (names.size == 1) "" else "s"} • last: $last"
+        b.presetList.removeAllViews()
+        for (n in names) {
+            val tv = TextView(this).apply {
+                text = n
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.accent))
+                textSize = 12f
+                setPadding(0, dp(4), 0, 0)
+                setOnClickListener { applyPreset(n) }
+            }
+            b.presetList.addView(tv)
+        }
+    }
 
     /* ---------------- beta updates ---------------- */
 
