@@ -494,4 +494,90 @@ else
   fail=1
 fi
 
+# --- vendor NPU delegates ----------------------------------------------------
+CAT="$ROOT/app/src/main/assets/delegate_catalog.json"
+PACKS="$ROOT/app/src/main/java/com/openhwlab/core/NpuPacks.kt"
+COMPILED="$ROOT/app/src/main/java/com/openhwlab/modules/LiteRtCompiled.kt"
+ACC="$ROOT/app/src/main/java/com/openhwlab/ui/AcceleratorsActivity.kt"
+
+# The catalog is shipped as an asset and lists only official hosts.
+if [ -f "$CAT" ] && grep -q "dl.google.com" "$CAT" \
+   && grep -q "repo1.maven.org" "$CAT" && grep -q "litert_npu_runtime_libraries_jit" "$CAT"; then
+  echo "ok   delegate-catalog-official-hosts"
+else
+  echo "FAIL delegate-catalog-official-hosts"
+  fail=1
+fi
+
+# Every pack artifact must be pinned by SHA-256.
+if grep -q '"sha256"' "$CAT" && ! grep -q '"sha256": ""' "$CAT"; then
+  echo "ok   delegate-catalog-pinned"
+else
+  echo "FAIL delegate-catalog-pinned"
+  fail=1
+fi
+
+# Downloads are restricted to an allowlist and verified before extraction.
+if grep -q "ALLOWED_HOSTS" "$PACKS" && grep -q "sha256(part) != a.sha256" "$PACKS" \
+   && grep -q "isAllowed(a.url)" "$PACKS"; then
+  echo "ok   delegate-download-verified"
+else
+  echo "FAIL delegate-download-verified"
+  fail=1
+fi
+
+# Automatic install may only touch open/Apache packs, never proprietary runtimes.
+if grep -q "filter { it.open && it.auto && !isInstalled" "$PACKS" \
+   && grep -q "no vendor NPU runtime is published" "$PACKS"; then
+  echo "ok   delegate-auto-open-only"
+else
+  echo "FAIL delegate-auto-open-only"
+  fail=1
+fi
+
+# CompiledModel gets the downloaded directory through Environment.Option.
+if grep -q "DispatchLibraryDir" "$COMPILED" && grep -q "CompilerPluginLibraryDir" "$COMPILED"; then
+  echo "ok   delegate-compiled-dirs"
+else
+  echo "FAIL delegate-compiled-dirs"
+  fail=1
+fi
+
+# Legacy devices can exchange packs offline.
+if grep -q "fun exportZip" "$PACKS" && grep -q "fun importZip" "$PACKS" \
+   && grep -q "exports" "$ROOT/app/src/main/res/xml/file_paths.xml"; then
+  echo "ok   delegate-export-import"
+else
+  echo "FAIL delegate-export-import"
+  fail=1
+fi
+
+# The screen is reachable from the drawer and the advanced menu.
+if grep -q "AcceleratorsActivity" "$MAN" && grep -q "btnAccelerators" "$LAY" \
+   && grep -q "btnAccelerators.setOnClickListener" "$UI"; then
+  echo "ok   delegate-screen-reachable"
+else
+  echo "FAIL delegate-screen-reachable"
+  fail=1
+fi
+
+# Open packs are self-loaded at startup on a worker thread (no UI blocking).
+if grep -q "NpuPacks.autoInstallOpen" "$UI" && grep -q "Thread {" "$UI"; then
+  echo "ok   delegate-self-load"
+else
+  echo "FAIL delegate-self-load"
+  fail=1
+fi
+
+# Honest reporting: NPU is only claimed when a pack is installed.
+if grep -q "installedPackForDevice" "$PACKS" \
+   && grep -q "no delegate pack" "$PACKS" \
+   && grep -q "falls back to GPU" "$ACC"; then
+  echo "ok   delegate-honest-status"
+else
+  echo "FAIL delegate-honest-status"
+  fail=1
+fi
+
+
 exit $fail

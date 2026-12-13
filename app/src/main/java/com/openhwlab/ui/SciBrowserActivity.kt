@@ -13,6 +13,7 @@ import android.webkit.WebViewClient
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.openhwlab.R
+import com.openhwlab.core.ExternalLinks
 import com.openhwlab.core.ThemeMode
 import com.openhwlab.databinding.ActivitySciBrowserBinding
 
@@ -125,7 +126,7 @@ class SciBrowserActivity : AppCompatActivity() {
     }
 
     private fun openExternal(uri: Uri) {
-        runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+        ExternalLinks.open(this, uri.toString())
     }
 
     override fun onBackPressed() {

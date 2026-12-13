@@ -1,5 +1,6 @@
 package com.openhwlab.modules
 
+import android.content.Context
 import com.openhwlab.core.OhlLog
 import org.json.JSONObject
 import java.io.File
@@ -64,11 +65,15 @@ internal class LiteRtBridge {
         Class.forName("org.tensorflow.lite.gpu.GpuDelegate")
     }.getOrNull()
 
+    private val compiled = LiteRtCompiled()
+
     fun available(): Boolean = interpreterClass != null
 
-    fun FloatArray.toFloatArray(): FloatArray = this
+    /** LiteRT 2.x CompiledModel (NPU/GPU/CPU) is usable on this device/API level. */
+    fun compiledModelAvailable(): Boolean = compiled.available()
 
-    fun gpuDelegateAvailable(): Boolean = gpuDelegateClass != null
+    /** The classic GpuDelegate class is gone in LiteRT 2.x; CompiledModel replaced it. */
+    fun gpuDelegateAvailable(): Boolean = compiled.available() || gpuDelegateClass != null
 
     /** Build Interpreter.Options honouring delegate/threads. */
     private fun buildOptions(delegate: String, threads: Int): Any {
@@ -118,9 +123,29 @@ internal class LiteRtBridge {
     /**
      * Run a model. [values] fills the first input as float; missing values default to 0.
      * Multi-input models get the same values scaled by input index (simple but predictable).
+     *
+     * `delegate` = "npu" | "gpu" | "auto" | "nnapi" | "cpu". NPU/GPU go through
+     * LiteRT 2.x CompiledModel when it is available; the classic Interpreter stays as a
+     * compatibility path for API 21-23 and for `nnapi`/`cpu`.
      */
-    fun run(model: File, values: List<Float>?, delegate: String, threads: Int): Result {
+    fun run(
+        model: File,
+        values: List<Float>?,
+        delegate: String,
+        threads: Int,
+        ctx: Context? = null,
+        libraryDir: File? = null,
+    ): Result {
         if (!available()) return Result(FloatArray(0), IntArray(0), IntArray(0), 0.0, 0.0, 0.0, 0, "none", "LiteRT not bundled")
+        if (prefersCompiled(delegate)) {
+            val req = if (delegate.equals("npu", true)) "npu" else if (delegate.equals("auto", true)) "gpu" else "gpu"
+            val out = compiled.run(
+                ctx, model, values, req, threads,
+                if (delegate.equals("npu", true)) libraryDir else null,
+                runs = 1
+            )
+            return fromCompiled(out)
+        }
         return try {
             val interp = newInterpreter(model, delegate, threads)
             try {
@@ -155,8 +180,24 @@ internal class LiteRtBridge {
     }
 
     /** Timed repeated runs on one interpreter (fair benchmark). */
-    fun bench(model: File, n: Int, delegate: String, threads: Int): Result {
+    fun bench(
+        model: File,
+        n: Int,
+        delegate: String,
+        threads: Int,
+        ctx: Context? = null,
+        libraryDir: File? = null,
+    ): Result {
         if (!available()) return Result(FloatArray(0), IntArray(0), IntArray(0), 0.0, 0.0, 0.0, 0, "none", "LiteRT not bundled")
+        if (prefersCompiled(delegate)) {
+            val req = if (delegate.equals("npu", true)) "npu" else "gpu"
+            val out = compiled.run(
+                ctx, model, null, req, threads,
+                if (delegate.equals("npu", true)) libraryDir else null,
+                runs = n.coerceIn(1, 200)
+            )
+            return fromCompiled(out)
+        }
         return try {
             val interp = newInterpreter(model, delegate, threads)
             try {
@@ -193,10 +234,33 @@ internal class LiteRtBridge {
         }
     }
 
+    /** Strict NPU probe: no CPU fallback, so success means the vendor pack really loaded. */
+    fun probeNpu(ctx: Context?, model: File, libraryDir: File?): Result {
+        if (!compiled.available()) return Result(
+            FloatArray(0), IntArray(0), IntArray(0), 0.0, 0.0, 0.0, 0, "none",
+            "LiteRT 2.x CompiledModel unavailable"
+        )
+        val out = compiled.run(ctx, model, null, "npu", 2, libraryDir, runs = 1, strict = true)
+        return fromCompiled(out)
+    }
+
     private fun effectiveDelegate(requested: String): String = when {
         requested == "auto" && gpuDelegateClass != null -> "gpu(auto)"
         requested == "auto" -> "nnapi(auto)"
         else -> requested
+    }
+
+    private fun prefersCompiled(delegate: String): Boolean {
+        if (!compiled.available()) return false
+        return when (delegate.lowercase()) {
+            "npu", "gpu", "auto" -> true
+            else -> false
+        }
+    }
+
+    private fun fromCompiled(o: LiteRtCompiled.Out): Result {
+        val shape = if (o.outputs.isNotEmpty()) intArrayOf(o.outputs.size) else IntArray(0)
+        return Result(o.outputs, IntArray(0), shape, o.meanMs, o.minMs, o.maxMs, o.runs, o.delegate, o.error)
     }
 
     private fun rootMessage(t: Throwable): String {

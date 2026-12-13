@@ -7,6 +7,7 @@ import com.openhwlab.core.GpuProbe
 import com.openhwlab.core.HardwareModule
 import com.openhwlab.core.ModuleRegistry
 import com.openhwlab.core.OhlLog
+import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.cos
@@ -391,10 +392,39 @@ class NpuComputeModule : HardwareModule {
 
     private fun infoJson(): String {
         val abi = Build.SUPPORTED_ABIS.joinToString(",")
-        val soc = Build.SOC_MODEL.ifEmpty { Build.HARDWARE }.let { if (Build.VERSION.SDK_INT >= 31) it else Build.HARDWARE }
-        return "{\"key\":\"npu_compute\",\"nnapi\":${nnapiPresent()},\"nnapiDevices\":${nnapiDevices()}," +
-            "\"liteRtRuntime\":${liteRtPresent()},\"soc\":\"$soc\",\"abi\":\"$abi\"," +
-            "\"note\":\"This Android exposes NNAPI only to in-app inference; use CPU/GPU paths for arbitrary off-app compute.\"}"
+        val soc = socName()
+        val ctx = AppCtxSafe.get()
+        val o = JSONObject()
+            .put("key", "npu_compute")
+            .put("nnapi", nnapiPresent())
+            .put("nnapiDevices", nnapiDevices())
+            .put("liteRtRuntime", liteRtPresent())
+            .put("liteRtCompiled", runCatching {
+                Class.forName("com.google.ai.edge.litert.CompiledModel")
+            }.isSuccess)
+            .put("soc", soc)
+            .put("abi", abi)
+            .put("note", "Android exposes the NPU only to in-app inference. Ptilo drives it through " +
+                "LiteRT CompiledModel + an on-demand vendor pack; otherwise GPU/CPU is used.")
+        if (ctx != null) {
+            runCatching {
+                val cat = com.openhwlab.core.NpuPacks.catalog(ctx, allowNetwork = false)
+                val dev = com.openhwlab.core.NpuPacks.device()
+                val pack = com.openhwlab.core.NpuPacks.installedPackForDevice(ctx, cat, dev)
+                o.put("socVendor", dev.vendor)
+                o.put("htp", dev.htp ?: JSONObject.NULL)
+                o.put("delegatePack", pack?.id ?: JSONObject.NULL)
+                o.put("delegateDir", com.openhwlab.core.NpuPacks.libraryDirForDevice(ctx, cat, dev)?.absolutePath ?: JSONObject.NULL)
+            }
+        }
+        return o.toString()
+    }
+
+    private fun socName(): String {
+        val socModel = runCatching {
+            Build::class.java.getField("SOC_MODEL").get(null) as? String
+        }.getOrNull().orEmpty()
+        return socModel.ifBlank { Build.HARDWARE.orEmpty().ifBlank { Build.MODEL.orEmpty() } }
     }
 
     /** INT8 quantized 3x3 conv2d stencil over n x n - the classic NPU wave kernel shape. */

@@ -3,4 +3,6 @@
      handed to the system package installer. -->
 <paths>
     <cache-path name="updates" path="updates/" />
+    <!-- Portable NPU delegate bundles, shared only when the user taps EXPORT ZIP. -->
+    <cache-path name="exports" path="exports/" />
 </paths>

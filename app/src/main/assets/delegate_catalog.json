@@ -1,0 +1,427 @@
+{
+  "version": 1,
+  "updated": "2026-12-13",
+  "minAppVersion": "0.21.0",
+  "notes": [
+    "Packs are installed into app-private storage and only used by LiteRT inference.",
+    "Open packs are Apache-2.0 and may be installed automatically.",
+    "Proprietary packs always need an explicit tap and a license acknowledgement.",
+    "To donate support for another SoC, add a pack here and open a pull request."
+  ],
+  "packs": [
+    {
+      "id": "mtk-npu",
+      "title": "MediaTek APU (Neuron / MVPU)",
+      "short": "Dimensity and Helio APUs",
+      "vendor": "mediatek",
+      "abi": "arm64-v8a",
+      "open": true,
+      "auto": true,
+      "htp": null,
+      "platforms": [
+        "mt",
+        "dimensity",
+        "helio"
+      ],
+      "downloadMb": 0.2,
+      "installedMb": 0.3,
+      "license": "Apache-2.0",
+      "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+      "notes": "Google's Apache-2.0 LiteRT dispatch + compiler plugin talks to MediaTek's system NPU adapters. Small enough to install automatically on Wi-Fi or mobile data.",
+      "artifacts": [
+        {
+          "name": "litert-npu-runtime-mediatek-2.4.2.aar",
+          "url": "https://dl.google.com/dl/android/maven2/com/google/ai/edge/litert/litert-npu-runtime-mediatek/2.4.2/litert-npu-runtime-mediatek-2.4.2.aar",
+          "sha256": "d373fb28156ea65dc4d2952591299149c35d6e28a5c5efeff595795f27fb603c",
+          "size": 232942,
+          "license": "Apache-2.0",
+          "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+          "include": [
+            "jni/arm64-v8a/"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "google-tensor-npu",
+      "title": "Google Tensor NPU",
+      "short": "Pixel Tensor G-series",
+      "vendor": "google",
+      "abi": "arm64-v8a",
+      "open": true,
+      "auto": true,
+      "htp": null,
+      "platforms": [
+        "tensor",
+        "zuma",
+        "zumapro",
+        "laguna",
+        "deepspace"
+      ],
+      "downloadMb": 0.7,
+      "installedMb": 0.8,
+      "license": "Apache-2.0",
+      "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+      "notes": "Google's Apache-2.0 LiteRT dispatch + compiler plugin for the Tensor NPU. Uses the system driver; no proprietary blob is downloaded from Ptilo.",
+      "artifacts": [
+        {
+          "name": "litert-npu-runtime-google-tensor-2.4.2.aar",
+          "url": "https://dl.google.com/dl/android/maven2/com/google/ai/edge/litert/litert-npu-runtime-google-tensor/2.4.2/litert-npu-runtime-google-tensor-2.4.2.aar",
+          "sha256": "1e16a922c469a9af52866131bd6b218abcff7863960c72cd1f157d29702e40b2",
+          "size": 689114,
+          "license": "Apache-2.0",
+          "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+          "include": [
+            "jni/arm64-v8a/"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qnn-v68",
+      "title": "Qualcomm Hexagon HTP v68",
+      "short": "Snapdragon 855 / 865 / 888 class",
+      "vendor": "qualcomm",
+      "abi": "arm64-v8a",
+      "open": false,
+      "auto": false,
+      "htp": 68,
+      "platforms": [
+        "sm8150",
+        "sm8250",
+        "sm8350",
+        "msm8998",
+        "sdm845"
+      ],
+      "downloadMb": 87.3,
+      "installedMb": 118.0,
+      "license": "Qualcomm AI Hub Model License (runtime) + Apache-2.0 (LiteRT plugin)",
+      "licenseUrl": "https://softwarecenter.qualcomm.com/api/download/software/licenses/ai_model_hub/v1/LICENSE.pdf",
+      "notes": "On-demand only: the QNN runtime is ~81 MB compressed and ~118 MB installed for this one HTP version. Downloaded from Qualcomm's official Maven repository; Ptilo does not mirror or redistribute it. Read the license before installing.",
+      "artifacts": [
+        {
+          "name": "litert_npu_runtime_libraries_jit.zip",
+          "url": "https://github.com/google-ai-edge/LiteRT/releases/download/v2.2.0/litert_npu_runtime_libraries_jit.zip",
+          "sha256": "d6d160104f110e690f1c9b0c54ab3855af1a12e405dcc6e644dd7e3e1955aac4",
+          "size": 2865855,
+          "license": "Apache-2.0",
+          "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+          "include": [
+            "qualcomm_runtime_v68/src/main/jni/arm64-v8a/libLiteRtCompilerPlugin_Qualcomm.so",
+            "qualcomm_runtime_v68/src/main/jni/arm64-v8a/libLiteRtDispatch_Qualcomm.so"
+          ]
+        },
+        {
+          "name": "qnn-runtime-2.53.0.aar",
+          "url": "https://repo1.maven.org/maven2/com/qualcomm/qti/qnn-runtime/2.53.0/qnn-runtime-2.53.0.aar",
+          "sha256": "19145be81c2a0d9d067a8b9570dbda29686946757f482337cff25fd8126bccb7",
+          "size": 84395958,
+          "license": "Qualcomm AI Hub Model License",
+          "licenseUrl": "https://softwarecenter.qualcomm.com/api/download/software/licenses/ai_model_hub/v1/LICENSE.pdf",
+          "include": [
+            "jni/arm64-v8a/libQnnHtp.so",
+            "jni/arm64-v8a/libQnnHtpPrepare.so",
+            "jni/arm64-v8a/libQnnHtpV68Skel.so",
+            "jni/arm64-v8a/libQnnHtpV68Stub.so",
+            "jni/arm64-v8a/libQnnSystem.so"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qnn-v69",
+      "title": "Qualcomm Hexagon HTP v69",
+      "short": "Snapdragon 778G / 695 class",
+      "vendor": "qualcomm",
+      "abi": "arm64-v8a",
+      "open": false,
+      "auto": false,
+      "htp": 69,
+      "platforms": [
+        "sm7325",
+        "sm6375",
+        "sm6225",
+        "qcm6490"
+      ],
+      "downloadMb": 87.3,
+      "installedMb": 118.0,
+      "license": "Qualcomm AI Hub Model License (runtime) + Apache-2.0 (LiteRT plugin)",
+      "licenseUrl": "https://softwarecenter.qualcomm.com/api/download/software/licenses/ai_model_hub/v1/LICENSE.pdf",
+      "notes": "On-demand only: the QNN runtime is ~81 MB compressed and ~118 MB installed for this one HTP version. Downloaded from Qualcomm's official Maven repository; Ptilo does not mirror or redistribute it. Read the license before installing.",
+      "artifacts": [
+        {
+          "name": "litert_npu_runtime_libraries_jit.zip",
+          "url": "https://github.com/google-ai-edge/LiteRT/releases/download/v2.2.0/litert_npu_runtime_libraries_jit.zip",
+          "sha256": "d6d160104f110e690f1c9b0c54ab3855af1a12e405dcc6e644dd7e3e1955aac4",
+          "size": 2865855,
+          "license": "Apache-2.0",
+          "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+          "include": [
+            "qualcomm_runtime_v69/src/main/jni/arm64-v8a/libLiteRtCompilerPlugin_Qualcomm.so",
+            "qualcomm_runtime_v69/src/main/jni/arm64-v8a/libLiteRtDispatch_Qualcomm.so"
+          ]
+        },
+        {
+          "name": "qnn-runtime-2.53.0.aar",
+          "url": "https://repo1.maven.org/maven2/com/qualcomm/qti/qnn-runtime/2.53.0/qnn-runtime-2.53.0.aar",
+          "sha256": "19145be81c2a0d9d067a8b9570dbda29686946757f482337cff25fd8126bccb7",
+          "size": 84395958,
+          "license": "Qualcomm AI Hub Model License",
+          "licenseUrl": "https://softwarecenter.qualcomm.com/api/download/software/licenses/ai_model_hub/v1/LICENSE.pdf",
+          "include": [
+            "jni/arm64-v8a/libQnnHtp.so",
+            "jni/arm64-v8a/libQnnHtpPrepare.so",
+            "jni/arm64-v8a/libQnnHtpV69Skel.so",
+            "jni/arm64-v8a/libQnnHtpV69Stub.so",
+            "jni/arm64-v8a/libQnnSystem.so"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qnn-v73",
+      "title": "Qualcomm Hexagon HTP v73",
+      "short": "Snapdragon 8 Gen 1 / 8+ Gen 1",
+      "vendor": "qualcomm",
+      "abi": "arm64-v8a",
+      "open": false,
+      "auto": false,
+      "htp": 73,
+      "platforms": [
+        "sm8450",
+        "sm8475",
+        "qcs8450"
+      ],
+      "downloadMb": 87.3,
+      "installedMb": 118.0,
+      "license": "Qualcomm AI Hub Model License (runtime) + Apache-2.0 (LiteRT plugin)",
+      "licenseUrl": "https://softwarecenter.qualcomm.com/api/download/software/licenses/ai_model_hub/v1/LICENSE.pdf",
+      "notes": "On-demand only: the QNN runtime is ~81 MB compressed and ~118 MB installed for this one HTP version. Downloaded from Qualcomm's official Maven repository; Ptilo does not mirror or redistribute it. Read the license before installing.",
+      "artifacts": [
+        {
+          "name": "litert_npu_runtime_libraries_jit.zip",
+          "url": "https://github.com/google-ai-edge/LiteRT/releases/download/v2.2.0/litert_npu_runtime_libraries_jit.zip",
+          "sha256": "d6d160104f110e690f1c9b0c54ab3855af1a12e405dcc6e644dd7e3e1955aac4",
+          "size": 2865855,
+          "license": "Apache-2.0",
+          "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+          "include": [
+            "qualcomm_runtime_v73/src/main/jni/arm64-v8a/libLiteRtCompilerPlugin_Qualcomm.so",
+            "qualcomm_runtime_v73/src/main/jni/arm64-v8a/libLiteRtDispatch_Qualcomm.so"
+          ]
+        },
+        {
+          "name": "qnn-runtime-2.53.0.aar",
+          "url": "https://repo1.maven.org/maven2/com/qualcomm/qti/qnn-runtime/2.53.0/qnn-runtime-2.53.0.aar",
+          "sha256": "19145be81c2a0d9d067a8b9570dbda29686946757f482337cff25fd8126bccb7",
+          "size": 84395958,
+          "license": "Qualcomm AI Hub Model License",
+          "licenseUrl": "https://softwarecenter.qualcomm.com/api/download/software/licenses/ai_model_hub/v1/LICENSE.pdf",
+          "include": [
+            "jni/arm64-v8a/libQnnHtp.so",
+            "jni/arm64-v8a/libQnnHtpPrepare.so",
+            "jni/arm64-v8a/libQnnHtpV73Skel.so",
+            "jni/arm64-v8a/libQnnHtpV73Stub.so",
+            "jni/arm64-v8a/libQnnSystem.so"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qnn-v75",
+      "title": "Qualcomm Hexagon HTP v75",
+      "short": "Snapdragon 8 Gen 2 / 7+ Gen 2",
+      "vendor": "qualcomm",
+      "abi": "arm64-v8a",
+      "open": false,
+      "auto": false,
+      "htp": 75,
+      "platforms": [
+        "sm8550",
+        "sm8550p",
+        "qcs8550",
+        "sm7475"
+      ],
+      "downloadMb": 87.3,
+      "installedMb": 118.0,
+      "license": "Qualcomm AI Hub Model License (runtime) + Apache-2.0 (LiteRT plugin)",
+      "licenseUrl": "https://softwarecenter.qualcomm.com/api/download/software/licenses/ai_model_hub/v1/LICENSE.pdf",
+      "notes": "On-demand only: the QNN runtime is ~81 MB compressed and ~118 MB installed for this one HTP version. Downloaded from Qualcomm's official Maven repository; Ptilo does not mirror or redistribute it. Read the license before installing.",
+      "artifacts": [
+        {
+          "name": "litert_npu_runtime_libraries_jit.zip",
+          "url": "https://github.com/google-ai-edge/LiteRT/releases/download/v2.2.0/litert_npu_runtime_libraries_jit.zip",
+          "sha256": "d6d160104f110e690f1c9b0c54ab3855af1a12e405dcc6e644dd7e3e1955aac4",
+          "size": 2865855,
+          "license": "Apache-2.0",
+          "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+          "include": [
+            "qualcomm_runtime_v75/src/main/jni/arm64-v8a/libLiteRtCompilerPlugin_Qualcomm.so",
+            "qualcomm_runtime_v75/src/main/jni/arm64-v8a/libLiteRtDispatch_Qualcomm.so"
+          ]
+        },
+        {
+          "name": "qnn-runtime-2.53.0.aar",
+          "url": "https://repo1.maven.org/maven2/com/qualcomm/qti/qnn-runtime/2.53.0/qnn-runtime-2.53.0.aar",
+          "sha256": "19145be81c2a0d9d067a8b9570dbda29686946757f482337cff25fd8126bccb7",
+          "size": 84395958,
+          "license": "Qualcomm AI Hub Model License",
+          "licenseUrl": "https://softwarecenter.qualcomm.com/api/download/software/licenses/ai_model_hub/v1/LICENSE.pdf",
+          "include": [
+            "jni/arm64-v8a/libQnnHtp.so",
+            "jni/arm64-v8a/libQnnHtpPrepare.so",
+            "jni/arm64-v8a/libQnnHtpV75Skel.so",
+            "jni/arm64-v8a/libQnnHtpV75Stub.so",
+            "jni/arm64-v8a/libQnnSystem.so"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qnn-v79",
+      "title": "Qualcomm Hexagon HTP v79",
+      "short": "Snapdragon 8 Gen 3 / 8s Gen 3",
+      "vendor": "qualcomm",
+      "abi": "arm64-v8a",
+      "open": false,
+      "auto": false,
+      "htp": 79,
+      "platforms": [
+        "sm8650",
+        "sm8650p",
+        "sm8635"
+      ],
+      "downloadMb": 87.3,
+      "installedMb": 118.0,
+      "license": "Qualcomm AI Hub Model License (runtime) + Apache-2.0 (LiteRT plugin)",
+      "licenseUrl": "https://softwarecenter.qualcomm.com/api/download/software/licenses/ai_model_hub/v1/LICENSE.pdf",
+      "notes": "On-demand only: the QNN runtime is ~81 MB compressed and ~118 MB installed for this one HTP version. Downloaded from Qualcomm's official Maven repository; Ptilo does not mirror or redistribute it. Read the license before installing.",
+      "artifacts": [
+        {
+          "name": "litert_npu_runtime_libraries_jit.zip",
+          "url": "https://github.com/google-ai-edge/LiteRT/releases/download/v2.2.0/litert_npu_runtime_libraries_jit.zip",
+          "sha256": "d6d160104f110e690f1c9b0c54ab3855af1a12e405dcc6e644dd7e3e1955aac4",
+          "size": 2865855,
+          "license": "Apache-2.0",
+          "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+          "include": [
+            "qualcomm_runtime_v79/src/main/jni/arm64-v8a/libLiteRtCompilerPlugin_Qualcomm.so",
+            "qualcomm_runtime_v79/src/main/jni/arm64-v8a/libLiteRtDispatch_Qualcomm.so"
+          ]
+        },
+        {
+          "name": "qnn-runtime-2.53.0.aar",
+          "url": "https://repo1.maven.org/maven2/com/qualcomm/qti/qnn-runtime/2.53.0/qnn-runtime-2.53.0.aar",
+          "sha256": "19145be81c2a0d9d067a8b9570dbda29686946757f482337cff25fd8126bccb7",
+          "size": 84395958,
+          "license": "Qualcomm AI Hub Model License",
+          "licenseUrl": "https://softwarecenter.qualcomm.com/api/download/software/licenses/ai_model_hub/v1/LICENSE.pdf",
+          "include": [
+            "jni/arm64-v8a/libQnnHtp.so",
+            "jni/arm64-v8a/libQnnHtpPrepare.so",
+            "jni/arm64-v8a/libQnnHtpV79Skel.so",
+            "jni/arm64-v8a/libQnnHtpV79Stub.so",
+            "jni/arm64-v8a/libQnnSystem.so"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qnn-v81",
+      "title": "Qualcomm Hexagon HTP v81",
+      "short": "Snapdragon 8 Elite",
+      "vendor": "qualcomm",
+      "abi": "arm64-v8a",
+      "open": false,
+      "auto": false,
+      "htp": 81,
+      "platforms": [
+        "sm8750",
+        "sm8750p",
+        "qcs8750"
+      ],
+      "downloadMb": 87.3,
+      "installedMb": 118.0,
+      "license": "Qualcomm AI Hub Model License (runtime) + Apache-2.0 (LiteRT plugin)",
+      "licenseUrl": "https://softwarecenter.qualcomm.com/api/download/software/licenses/ai_model_hub/v1/LICENSE.pdf",
+      "notes": "On-demand only: the QNN runtime is ~81 MB compressed and ~118 MB installed for this one HTP version. Downloaded from Qualcomm's official Maven repository; Ptilo does not mirror or redistribute it. Read the license before installing.",
+      "artifacts": [
+        {
+          "name": "litert_npu_runtime_libraries_jit.zip",
+          "url": "https://github.com/google-ai-edge/LiteRT/releases/download/v2.2.0/litert_npu_runtime_libraries_jit.zip",
+          "sha256": "d6d160104f110e690f1c9b0c54ab3855af1a12e405dcc6e644dd7e3e1955aac4",
+          "size": 2865855,
+          "license": "Apache-2.0",
+          "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+          "include": [
+            "qualcomm_runtime_v81/src/main/jni/arm64-v8a/libLiteRtCompilerPlugin_Qualcomm.so",
+            "qualcomm_runtime_v81/src/main/jni/arm64-v8a/libLiteRtDispatch_Qualcomm.so"
+          ]
+        },
+        {
+          "name": "qnn-runtime-2.53.0.aar",
+          "url": "https://repo1.maven.org/maven2/com/qualcomm/qti/qnn-runtime/2.53.0/qnn-runtime-2.53.0.aar",
+          "sha256": "19145be81c2a0d9d067a8b9570dbda29686946757f482337cff25fd8126bccb7",
+          "size": 84395958,
+          "license": "Qualcomm AI Hub Model License",
+          "licenseUrl": "https://softwarecenter.qualcomm.com/api/download/software/licenses/ai_model_hub/v1/LICENSE.pdf",
+          "include": [
+            "jni/arm64-v8a/libQnnHtp.so",
+            "jni/arm64-v8a/libQnnHtpPrepare.so",
+            "jni/arm64-v8a/libQnnHtpV81Skel.so",
+            "jni/arm64-v8a/libQnnHtpV81Stub.so",
+            "jni/arm64-v8a/libQnnSystem.so"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qnn-v85",
+      "title": "Qualcomm Hexagon HTP v85",
+      "short": "Snapdragon 8 Elite Gen 5",
+      "vendor": "qualcomm",
+      "abi": "arm64-v8a",
+      "open": false,
+      "auto": false,
+      "htp": 85,
+      "platforms": [
+        "sm8850",
+        "sm8850p"
+      ],
+      "downloadMb": 87.3,
+      "installedMb": 118.0,
+      "license": "Qualcomm AI Hub Model License (runtime) + Apache-2.0 (LiteRT plugin)",
+      "licenseUrl": "https://softwarecenter.qualcomm.com/api/download/software/licenses/ai_model_hub/v1/LICENSE.pdf",
+      "notes": "On-demand only: the QNN runtime is ~81 MB compressed and ~118 MB installed for this one HTP version. Downloaded from Qualcomm's official Maven repository; Ptilo does not mirror or redistribute it. Read the license before installing.",
+      "artifacts": [
+        {
+          "name": "litert_npu_runtime_libraries_jit.zip",
+          "url": "https://github.com/google-ai-edge/LiteRT/releases/download/v2.2.0/litert_npu_runtime_libraries_jit.zip",
+          "sha256": "d6d160104f110e690f1c9b0c54ab3855af1a12e405dcc6e644dd7e3e1955aac4",
+          "size": 2865855,
+          "license": "Apache-2.0",
+          "licenseUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+          "include": [
+            "qualcomm_runtime_v85/src/main/jni/arm64-v8a/libLiteRtCompilerPlugin_Qualcomm.so",
+            "qualcomm_runtime_v85/src/main/jni/arm64-v8a/libLiteRtDispatch_Qualcomm.so"
+          ]
+        },
+        {
+          "name": "qnn-runtime-2.53.0.aar",
+          "url": "https://repo1.maven.org/maven2/com/qualcomm/qti/qnn-runtime/2.53.0/qnn-runtime-2.53.0.aar",
+          "sha256": "19145be81c2a0d9d067a8b9570dbda29686946757f482337cff25fd8126bccb7",
+          "size": 84395958,
+          "license": "Qualcomm AI Hub Model License",
+          "licenseUrl": "https://softwarecenter.qualcomm.com/api/download/software/licenses/ai_model_hub/v1/LICENSE.pdf",
+          "include": [
+            "jni/arm64-v8a/libQnnHtp.so",
+            "jni/arm64-v8a/libQnnHtpPrepare.so",
+            "jni/arm64-v8a/libQnnHtpV85Skel.so",
+            "jni/arm64-v8a/libQnnHtpV85Stub.so",
+            "jni/arm64-v8a/libQnnSystem.so"
+          ]
+        }
+      ]
+    }
+  ]
+}

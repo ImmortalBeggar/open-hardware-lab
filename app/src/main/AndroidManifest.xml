@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- LiteRT 2.x declares minSdk 24. The daemon still supports API 21+: LiteRT is
+         only touched behind a Build.VERSION.SDK_INT >= 24 guard so old phones keep
+         their sensors, GLES compute and NNAPI path. -->
+    <uses-sdk tools:overrideLibrary="com.google.ai.edge.litert,com.google.ai.edge.litert.impl,com.google.ai.edge.litert.gpu,com.google.ai.edge.litert.npu.qualcomm,com.google.ai.edge.litert.npu.mediatek,com.google.ai.edge.litert.npu.google_tensor,androidx.activity,androidx.activity.ktx,androidx.core,androidx.core.ktx,androidx.lifecycle.ktx,androidx.lifecycle.lifecycle.viewmodel.anchor,androidx.lifecycle.livedata,androidx.lifecycle.livedata.core,androidx.lifecycle.livedata.core.ktx,androidx.lifecycle.process,androidx.lifecycle.service,androidx.lifecycle.runtime,androidx.lifecycle.viewmodel,androidx.lifecycle.viewmodel.savedstate,androidx.savedstate,androidx.fragment,androidx.emoji2,androidx.profileinstaller,androidx.startup,androidx.tracing,androidx.window" />
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -25,9 +31,7 @@
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
-    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- In-app beta updates: download an APK and hand it to the system installer.
          The user always confirms in the package installer; nothing installs silently. -->
@@ -46,7 +50,6 @@
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
-    <uses-feature android:name="android.hardware.sensor.light" android:required="false" />
 
     <!-- Package visibility (Android 11+): let the speech module see recognizer/TTS engines. -->
     <queries>
@@ -67,11 +70,58 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.OpenHardwareLab">
 
+    <!-- Vendor NPU libraries live on the vendor partition on Android 12+. Declaring
+         them (all optional) lets the on-demand LiteRT plugins open them after the
+         user installs a delegate pack. Missing entries are harmless. -->
+    <uses-native-library android:name="libcdsprpc.so" android:required="false" />
+    <uses-native-library android:name="libedgetpu_util.so" android:required="false" />
+    <uses-native-library android:name="libedgetpu_litert.so" android:required="false" />
+    <uses-native-library android:name="libneuron_sys_util.mtk.so" android:required="false" />
+    <uses-native-library android:name="libneuronusdk_adapter.mtk.so" android:required="false" />
+    <uses-native-library android:name="libneuronusdk_adapter.9.mtk.so" android:required="false" />
+    <uses-native-library android:name="libneuron_adapter_mgvi.so" android:required="false" />
+    <uses-native-library android:name="libapuwareutils_v2.mtk.so" android:required="false" />
+    <uses-native-library android:name="libapuwareutils.mtk.so" android:required="false" />
+    <uses-native-library android:name="libapuwareapusys_v2.mtk.so" android:required="false" />
+    <uses-native-library android:name="libmvpuop_mtk_nn.mtk.so" android:required="false" />
+    <uses-native-library android:name="libmvpuop_mtk_cv.mtk.so" android:required="false" />
+    <uses-native-library android:name="libmvpu_runtime_pub.mtk.so" android:required="false" />
+    <uses-native-library android:name="libmvpu_engine_pub.mtk.so" android:required="false" />
+    <uses-native-library android:name="libmvpu_pattern_pub.mtk.so" android:required="false" />
+    <uses-native-library android:name="libmvpuop25_mtk_nn.mtk.so" android:required="false" />
+    <uses-native-library android:name="libmvpuop25_mtk_cv.mtk.so" android:required="false" />
+    <uses-native-library android:name="libmvpu_runtime_25_pub.mtk.so" android:required="false" />
+    <uses-native-library android:name="libmvpu_engine_25_pub.mtk.so" android:required="false" />
+    <uses-native-library android:name="libmvpu_pattern_25_pub.mtk.so" android:required="false" />
+    <uses-native-library android:name="libmvpu_config.mtk.so" android:required="false" />
+    <uses-native-library android:name="libmvpup30_mtk_nn.mtk.so" android:required="false" />
+    <uses-native-library android:name="libmvpup30_mtk_cv.mtk.so" android:required="false" />
+    <uses-native-library android:name="libmvpu_runtime_30.mtk.so" android:required="false" />
+    <uses-native-library android:name="libmvpu_engine_30.mtk.so" android:required="false" />
+    <uses-native-library android:name="libmvpu_pattern_30.mtk.so" android:required="false" />
+    <uses-native-library android:name="libmvpuop30_mtk_nn.mtk.so" android:required="false" />
+    <uses-native-library android:name="libmvpuop30_mtk_cv.mtk.so" android:required="false" />
+
+
         <activity
             android:name=".ui.SciBrowserActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="false"
             android:label="Scientific browser"
+            android:theme="@style/Theme.OpenHardwareLab" />
+
+        <activity
+            android:name=".ui.AcceleratorsActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:label="Accelerators"
+            android:theme="@style/Theme.OpenHardwareLab" />
+
+        <activity
+            android:name=".ui.AiAssistantActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:label="AI Assistant / Open Code"
             android:theme="@style/Theme.OpenHardwareLab" />
 
         <activity

@@ -42,7 +42,9 @@ import com.openhwlab.core.ViewProfile
 import com.openhwlab.core.DontPanicController
 import com.openhwlab.core.ElasticHardwareProbe
 import com.openhwlab.core.LabRecorder
+import com.openhwlab.core.ExternalLinks
 import com.openhwlab.core.ModuleRegistry
+import com.openhwlab.core.NpuPacks
 import com.openhwlab.core.OhlLog
 import com.openhwlab.core.OpenHwLabService
 import com.openhwlab.core.ThermalStatusName
@@ -120,6 +122,13 @@ class MainActivity : AppCompatActivity() {
         bindAccessCard()
         bindPresets()
         bindDrawer()
+        // Self-load the small Apache-2.0 NPU packs for this SoC (never proprietary ones).
+        Thread {
+            runCatching {
+                val done = NpuPacks.autoInstallOpen(applicationContext)
+                if (done.isNotEmpty()) OhlLog.i("npu", "auto-install: ${done.joinToString(", ")}")
+            }
+        }.start()
         val lastPreset = PresetStore.last(this)
         if (lastPreset != null && PresetStore.list(this).contains(lastPreset)) {
             applyPreset(lastPreset)
@@ -160,6 +169,7 @@ class MainActivity : AppCompatActivity() {
         // while the app is visible (required for camera/mic from the background).
         if (OpenHwLabService.running) OpenHwLabService.refreshForegroundTypes(this)
         ui.post(ticker)
+        runCatching { renderAccelStatus() }
         // 6 h update auto-check: when you come back to the app, check GitHub once.
         if (UpdateManager.shouldAutoCheck(this)) {
             ui.postDelayed({ checkForUpdates(manual = false) }, 1500)
@@ -703,7 +713,21 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(this, SciBrowserActivity::class.java))
         }
         b.btnAdvanced.setOnClickListener { showAdvancedDialog() }
+        b.btnAccelerators.setOnClickListener {
+            toggleDrawer(false)
+            startActivity(Intent(this, AcceleratorsActivity::class.java))
+        }
+        b.btnAiAssistant.setOnClickListener {
+            toggleDrawer(false)
+            startActivity(Intent(this, AiAssistantActivity::class.java))
+        }
+        renderAccelStatus()
         b.drawerVersion.text = "Ptilo v${BuildConfig.VERSION_NAME} • MIT • OHWL v2"
+    }
+
+    private fun renderAccelStatus() {
+        b.drawerAccelStatus.text = runCatching { NpuPacks.statusLine(this) }
+            .getOrDefault("GPU / NPU delegate packs")
     }
 
     private fun renderProfile() {
@@ -908,6 +932,16 @@ class MainActivity : AppCompatActivity() {
         action("SET ALL SENSOR RATES") { showAllSensorRatesDialog() }
         action("SET ALL SENSOR DELAYS") { showAllSensorDelaysDialog() }
         action("DIAGNOSTICS / CAPS") { showDiagnosticsDialog() }
+        action("ACCELERATORS / NPU PACKS") {
+            runCatching { dlg.dismiss() }
+            toggleDrawer(false)
+            startActivity(Intent(this, AcceleratorsActivity::class.java))
+        }
+        action("AI ASSISTANT / OPEN CODE") {
+            runCatching { dlg.dismiss() }
+            toggleDrawer(false)
+            startActivity(Intent(this, AiAssistantActivity::class.java))
+        }
         action("OPEN LOGS") {
             runCatching { dlg.dismiss() }
             toggleDrawer(false)
@@ -1017,6 +1051,10 @@ class MainActivity : AppCompatActivity() {
                 val out = runCatching { m.execute("info".toByteArray()).toString(Charsets.UTF_8) }.getOrNull()
                 sb.append(out ?: "unavailable").append("\n\n")
             }
+            sb.append("[Accelerators / NPU packs]\n")
+            sb.append(runCatching {
+                NpuPacks.status(applicationContext).toString(2)
+            }.getOrDefault("unavailable")).append("\n\n")
             sb.append("[Sensor caps]\n")
             for (m in ModuleRegistry.all().filter { it.category == "Sensor" }) {
                 val delay = (m as? com.openhwlab.modules.DynamicSensorModule)?.listenerDelayUs?.let {
@@ -1159,9 +1197,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openUrl(url: String) {
-        val i = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-        if (i.resolveActivity(packageManager) != null) startActivity(i)
-        else toast("No browser installed for $url")
+        ExternalLinks.open(this, url)
     }
 
     /* ---------------- presets ---------------- */

@@ -1647,6 +1647,35 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:text="ADVANCED CONTROLS" />
+            <TextView
+                android:id="@+id/drawerAccelStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="GPU / NPU delegate packs"
+                android:textColor="@color/text_dim"
+                android:textSize="11sp" />
+            <Button
+                android:id="@+id/btnAccelerators"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="ACCELERATORS / NPU PACKS" />
+
+            <TextView
+                android:id="@+id/drawerAiStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="open AI key + base HTML"
+                android:textColor="@color/text_dim"
+                android:textSize="11sp" />
+            <Button
+                android:id="@+id/btnAiAssistant"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="AI ASSISTANT / OPEN CODE" />
 
             <View
                 android:layout_width="match_parent"

@@ -67,8 +67,7 @@ object GoogleAuth {
         }
 
         try {
-            val i = Intent(Intent.ACTION_VIEW, Uri.parse(authUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            ctx.startActivity(i)
+            ExternalLinks.open(ctx, authUrl)
 
             server.soTimeout = 120_000
             val socket = server.accept()
