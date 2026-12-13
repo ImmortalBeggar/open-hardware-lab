@@ -14,8 +14,10 @@ import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
 import android.text.Editable
+import android.text.InputType
 import android.text.TextWatcher
 import android.view.View
+import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -696,6 +698,12 @@ class MainActivity : AppCompatActivity() {
         b.btnCloudShellRun.setOnClickListener { openCloudShellInTermux() }
         renderTheme()
         b.btnThemeNext.setOnClickListener { cycleTheme() }
+        b.btnSciBrowser.setOnClickListener {
+            toggleDrawer(false)
+            startActivity(Intent(this, SciBrowserActivity::class.java))
+        }
+        b.btnAdvanced.setOnClickListener { showAdvancedDialog() }
+        b.drawerVersion.text = "Ptilo v${BuildConfig.VERSION_NAME} • MIT • OHWL v2"
     }
 
     private fun renderProfile() {
@@ -721,39 +729,304 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showDriveLinkDialog() {
-        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 20, 40, 0) }
-        val idEd = EditText(this).apply { hint = "Google OAuth Client ID (Desktop app)"; setText(GoogleAuth.clientId(this@MainActivity)) }
-        val tokEd = EditText(this).apply { hint = "Or paste access token (optional)"; setText(CloudDrive.token(this@MainActivity) ?: "") }
-        wrap.addView(idEd); wrap.addView(tokEd)
-        AlertDialog.Builder(this)
-            .setTitle("Google Drive sign-in")
-            .setMessage("Sign in via browser (recommended) or paste a token. Browser sign-in needs a Google OAuth Client ID (Desktop/installed app type, PKCE).")
-            .setView(wrap)
-            .setPositiveButton("Sign in (browser)") { _, _ ->
-                val cid = idEd.text.toString().trim()
-                GoogleAuth.setClientId(this, cid)
-                val manual = tokEd.text.toString().trim()
-                if (manual.isNotEmpty()) {
-                    CloudDrive.setToken(this, manual, null)
-                    renderDriveStatus(); toast("Token saved"); return@setPositiveButton
-                }
-                toast("Opening browser for Google sign-in...")
-                Thread {
-                    val r = GoogleAuth.signIn(this)
-                    runOnUiThread {
-                        renderDriveStatus()
-                        toast(if (r.ok) "Drive linked${r.email?.let { ": $it" } ?: ""}" else "Sign-in failed: ${r.error}")
-                    }
-                }.start()
+        val scroll = ScrollView(this)
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        scroll.addView(wrap)
+
+        fun full(v: View) {
+            v.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val status = TextView(this).apply {
+            text = if (CloudDrive.isLinked(this@MainActivity))
+                "Linked${CloudDrive.email(this@MainActivity)?.let { " as $it" } ?: ""} • folder: ${CloudDrive.folder(this@MainActivity)}"
+            else "Not linked yet"
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.accent))
+            textSize = 12f
+        }
+        full(status); wrap.addView(status)
+
+        val help = TextView(this).apply {
+            text = "Browser sign-in, no terminal needed:\n" +
+                "1. Tap OPEN GOOGLE CLOUD CONSOLE.\n" +
+                "2. APIs & Services → Credentials → Create credentials → OAuth client ID.\n" +
+                "3. Choose Desktop app, create it, and copy the client ID.\n" +
+                "4. Paste it below, then tap SIGN IN WITH BROWSER.\n\n" +
+                "The browser returns here automatically. Uploads only touch files Ptilo creates (drive.file scope)."
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_dim))
+            textSize = 11f
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        full(help); wrap.addView(help)
+
+        fun action(label: String, primary: Boolean, onClick: () -> Unit): Button =
+            Button(this).apply {
+                text = label
+                isAllCaps = true
+                textSize = 11f
+                if (primary) setTextColor(ContextCompat.getColor(this@MainActivity, R.color.accent))
+                setOnClickListener { onClick() }
+                full(this)
             }
-            .setNeutralButton("Save token only") { _, _ ->
-                GoogleAuth.setClientId(this, idEd.text.toString().trim())
-                val t = tokEd.text.toString().trim()
+
+        wrap.addView(action("OPEN GOOGLE CLOUD CONSOLE", false) {
+            openUrl("https://console.cloud.google.com/apis/credentials")
+        })
+
+        val idEd = EditText(this).apply {
+            hint = "Google OAuth Client ID (Desktop app)"
+            setText(GoogleAuth.clientId(this@MainActivity))
+            setSingleLine(true)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        }
+        full(idEd); wrap.addView(idEd)
+
+        val folderEd = EditText(this).apply {
+            hint = "Drive folder (default: Ptilo)"
+            setText(CloudDrive.folder(this@MainActivity))
+            setSingleLine(true)
+        }
+        full(folderEd); wrap.addView(folderEd)
+
+        lateinit var signIn: Button
+        signIn = action("SIGN IN WITH BROWSER", true) {
+            val cid = idEd.text.toString().trim()
+            if (!cid.contains(".apps.googleusercontent.com")) {
+                toast("Paste the OAuth client ID that ends in .apps.googleusercontent.com")
+                return@action
+            }
+            GoogleAuth.setClientId(this, cid)
+            CloudDrive.setFolder(this, folderEd.text.toString())
+            signIn.isEnabled = false
+            signIn.text = "WAITING FOR BROWSER…"
+            toast("Opening Google sign-in in the browser…")
+            Thread {
+                val r = GoogleAuth.signIn(this)
+                runOnUiThread {
+                    signIn.isEnabled = true
+                    signIn.text = "SIGN IN WITH BROWSER"
+                    renderDriveStatus()
+                    status.text = if (r.ok)
+                        "Linked${r.email?.let { " as $it" } ?: ""} • folder: ${CloudDrive.folder(this)}"
+                    else "Not linked — ${r.error}"
+                    toast(if (r.ok) "Drive linked${r.email?.let { ": $it" } ?: ""}" else "Sign-in failed: ${r.error}")
+                }
+            }.start()
+        }
+        wrap.addView(signIn)
+
+        wrap.addView(action("PASTE A TOKEN INSTEAD", false) { showDriveTokenDialog() })
+        wrap.addView(action("SIGN OUT / UNLINK", false) {
+            CloudDrive.setToken(this, null, null)
+            GoogleAuth.setClientId(this, "")
+            idEd.setText("")
+            renderDriveStatus()
+            status.text = "Not linked yet"
+            toast("Google Drive unlinked")
+        })
+
+        val note = TextView(this).apply {
+            text = "Tip: after sign-in, use UPLOAD LAST LOGS or UPLOAD FILE OR SCRIPT. " +
+                "Files land in the folder above (created on first upload)."
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_dim))
+            textSize = 10f
+            setPadding(0, dp(8), 0, 0)
+        }
+        full(note); wrap.addView(note)
+
+        AlertDialog.Builder(this)
+            .setTitle("Google Drive sign-in wizard")
+            .setView(scroll)
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun showDriveTokenDialog() {
+        val ed = EditText(this).apply {
+            hint = "OAuth access token with drive.file scope"
+            setText(CloudDrive.token(this@MainActivity) ?: "")
+            setSingleLine(false)
+            minLines = 2
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Paste a Drive token")
+            .setMessage("Use this only if you already have a token (OAuth Playground, gcloud, etc.). " +
+                "The guided browser sign-in above is easier and refreshable by signing in again.")
+            .setView(ed)
+            .setPositiveButton("Save") { _, _ ->
+                val t = ed.text.toString().trim()
                 CloudDrive.setToken(this, t.ifEmpty { null }, null)
-                renderDriveStatus(); toast(if (t.isEmpty()) "Drive unlinked" else "Token saved")
+                renderDriveStatus()
+                toast(if (t.isEmpty()) "Drive unlinked" else "Token saved")
+            }
+            .setNeutralButton("Unlink") { _, _ ->
+                CloudDrive.setToken(this, null, null)
+                renderDriveStatus()
+                toast("Drive unlinked")
             }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    private fun showAdvancedDialog() {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        fun full(v: View) {
+            v.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val intro = TextView(this).apply {
+            text = "The same knobs the shell can reach, without typing commands. " +
+                "Per-sensor sliders stay in MODULES; these apply to every enabled sensor."
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_dim))
+            textSize = 11f
+        }
+        full(intro); wrap.addView(intro)
+
+        fun action(label: String, onClick: () -> Unit) {
+            wrap.addView(Button(this).apply {
+                text = label
+                isAllCaps = true
+                textSize = 11f
+                setOnClickListener { onClick() }
+                full(this)
+            })
+        }
+
+        lateinit var dlg: AlertDialog
+        action("SET ALL SENSOR RATES") { showAllSensorRatesDialog() }
+        action("SET ALL SENSOR DELAYS") { showAllSensorDelaysDialog() }
+        action("DIAGNOSTICS / CAPS") { showDiagnosticsDialog() }
+        action("OPEN LOGS") {
+            runCatching { dlg.dismiss() }
+            toggleDrawer(false)
+            selectTab(Tab.LOGS)
+        }
+        action("VIEW ACCESS RULES") {
+            runCatching { dlg.dismiss() }
+            toggleDrawer(false)
+            selectTab(Tab.DEVICE)
+        }
+
+        val note = TextView(this).apply {
+            text = "Caps come from each sensor's maxRateHz(); delay 0 means follow the rate. " +
+                "These settings are not persisted across restarts unless you save a preset."
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_dim))
+            textSize = 10f
+            setPadding(0, dp(8), 0, 0)
+        }
+        full(note); wrap.addView(note)
+
+        dlg = AlertDialog.Builder(this)
+            .setTitle("Advanced lab controls")
+            .setView(ScrollView(this).apply { addView(wrap) })
+            .setNegativeButton("Close", null)
+            .create()
+        dlg.show()
+    }
+
+    private fun showAllSensorRatesDialog() {
+        val ed = EditText(this).apply {
+            hint = "Hz (0 = each sensor's max / default)"
+            inputType = InputType.TYPE_CLASS_NUMBER
+        }
+        AlertDialog.Builder(this)
+            .setTitle("All sensor rates")
+            .setMessage("Sets the stream rate for every enabled sensor. Use 0 to let each sensor run at max/default.")
+            .setView(ed)
+            .setPositiveButton("Apply") { _, _ ->
+                val hz = ed.text.toString().toIntOrNull() ?: 0
+                var n = 0
+                for (m in ModuleRegistry.all()) {
+                    if (m.category != "Sensor" || !m.isEnabled) continue
+                    runCatching {
+                        m.execute((if (hz <= 0) "rate max" else "rate $hz").toByteArray())
+                        m.sampleRateHz = hz
+                        n++
+                    }
+                }
+                toast("Rate ${if (hz <= 0) "max" else "$hz Hz"} applied to $n sensors")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showAllSensorDelaysDialog() {
+        val ed = EditText(this).apply {
+            hint = "ms (0 = follow rate, 20–1000)"
+            inputType = InputType.TYPE_CLASS_NUMBER
+        }
+        AlertDialog.Builder(this)
+            .setTitle("All sensor delays")
+            .setMessage("Explicit listener delay for each sensor. 0 follows the requested rate; " +
+                "higher values cut wake-ups and power. This bypasses the advertised minDelay floor.")
+            .setView(ed)
+            .setPositiveButton("Apply") { _, _ ->
+                val ms = (ed.text.toString().toIntOrNull() ?: 0).coerceIn(0, 1000)
+                var n = 0
+                for (m in ModuleRegistry.all()) {
+                    if (m is com.openhwlab.modules.DynamicSensorModule && m.isEnabled) {
+                        runCatching {
+                            m.execute("delay $ms".toByteArray())
+                            n++
+                        }
+                    }
+                }
+                toast("Delay $ms ms applied to $n sensors")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showDiagnosticsDialog() {
+        val tv = TextView(this).apply {
+            text = "Collecting…"
+            setTextIsSelectable(true)
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text))
+            textSize = 10f
+            typeface = Typeface.MONOSPACE
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Diagnostics / caps")
+            .setView(ScrollView(this).apply { addView(tv) })
+            .setNegativeButton("Close", null)
+            .show()
+        Thread {
+            val sb = StringBuilder()
+            sb.append("Ptilo ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n")
+            sb.append("ABI ${Build.SUPPORTED_ABIS.joinToString(",")}\n")
+            sb.append("Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})\n")
+            sb.append("Device ${Build.MANUFACTURER} ${Build.MODEL}\n")
+            sb.append("Modules ${ModuleRegistry.all().size}, enabled ${ModuleRegistry.enabledCount()}\n")
+            sb.append("Transport loopback TCP 127.0.0.1:47820 · OHWL v2\n\n")
+            for (id in listOf<Byte>(0x01, 0x02, 0x03, 0x0A, 0x11)) {
+                val m = ModuleRegistry.get(id) ?: continue
+                sb.append("[").append(m.displayName).append("]\n")
+                val out = runCatching { m.execute("info".toByteArray()).toString(Charsets.UTF_8) }.getOrNull()
+                sb.append(out ?: "unavailable").append("\n\n")
+            }
+            sb.append("[Sensor caps]\n")
+            for (m in ModuleRegistry.all().filter { it.category == "Sensor" }) {
+                val delay = (m as? com.openhwlab.modules.DynamicSensorModule)?.listenerDelayUs?.let {
+                    if (it > 0) "${it / 1000} ms" else "auto"
+                } ?: "n/a"
+                sb.append(m.displayName).append(" · max ").append(m.maxRateHz()).append(" Hz · delay ")
+                    .append(delay).append("\n")
+            }
+            runOnUiThread { tv.text = sb.toString() }
+        }.start()
     }
 
     private fun uploadLogsToDrive() {

@@ -52,4 +52,18 @@
         <item name="strokeColor">@color/line</item>
         <item name="cornerRadius">12dp</item>
     </style>
+
+    <!-- Small preset chip used by the in-app scientific browser -->
+    <style name="OhlChip">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginEnd">6dp</item>
+        <item name="android:background">@drawable/bg_chip</item>
+        <item name="android:paddingLeft">10dp</item>
+        <item name="android:paddingRight">10dp</item>
+        <item name="android:paddingTop">5dp</item>
+        <item name="android:paddingBottom">5dp</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="android:textSize">11sp</item>
+    </style>
 </resources>

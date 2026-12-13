@@ -61,7 +61,9 @@ object CloudDrive {
         return try {
             val boundary = "ptilo-" + System.currentTimeMillis()
             val meta = JSONObject().put("name", file.name)
-            // place in a named folder (best-effort: create/find is skipped here; file lands in root)
+            // Place uploads in the configured folder (created on first use, best-effort).
+            val folderId = runCatching { ensureFolder(tok, folder(ctx)) }.getOrNull()
+            if (folderId != null) meta.put("parents", org.json.JSONArray().put(folderId))
             val bodyStart = ("--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"
                     + meta.toString() + "\r\n"
                     + "--$boundary\r\nContent-Type: $mime\r\n\r\n").toByteArray()
@@ -95,5 +97,49 @@ object CloudDrive {
         } catch (t: Throwable) {
             UploadResult(false, error = t.message ?: "upload failed")
         }
+    }
+
+    /** Find or create a Drive folder by name; returns its id or null. */
+    private fun ensureFolder(tok: String, name: String): String? {
+        val clean = name.trim().ifEmpty { "Ptilo" }
+        val q = java.net.URLEncoder.encode(
+            "name = '$clean' and mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+            "UTF-8"
+        )
+        val listUrl = URL("https://www.googleapis.com/drive/v3/files?q=$q&fields=files(id,name)&pageSize=1")
+        val list = (listUrl.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            setRequestProperty("Authorization", "Bearer $tok")
+            connectTimeout = 10000
+            readTimeout = 15000
+        }
+        val listCode = list.responseCode
+        val listText = (if (listCode in 200..299) list.inputStream else list.errorStream)
+            ?.bufferedReader()?.use(BufferedReader::readText).orEmpty()
+        list.disconnect()
+        if (listCode in 200..299) {
+            val files = JSONObject(listText).optJSONArray("files")
+            if (files != null && files.length() > 0) return files.getJSONObject(0).optString("id")
+        }
+        val body = JSONObject()
+            .put("name", clean)
+            .put("mimeType", "application/vnd.google-apps.folder")
+            .toString().toByteArray()
+        val create = (URL("https://www.googleapis.com/drive/v3/files?fields=id")
+            .openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            setRequestProperty("Authorization", "Bearer $tok")
+            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            connectTimeout = 10000
+            readTimeout = 15000
+        }
+        create.outputStream.use { it.write(body) }
+        val createCode = create.responseCode
+        val createText = (if (createCode in 200..299) create.inputStream else create.errorStream)
+            ?.bufferedReader()?.use(BufferedReader::readText).orEmpty()
+        create.disconnect()
+        if (createCode !in 200..299) return null
+        return JSONObject(createText).optString("id", null)
     }
 }

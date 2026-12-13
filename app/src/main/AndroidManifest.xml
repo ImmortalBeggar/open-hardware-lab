@@ -68,6 +68,13 @@
         android:theme="@style/Theme.OpenHardwareLab">
 
         <activity
+            android:name=".ui.SciBrowserActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:label="Scientific browser"
+            android:theme="@style/Theme.OpenHardwareLab" />
+
+        <activity
             android:name=".ui.MainActivity"
             android:exported="true"
             android:launchMode="singleTop">

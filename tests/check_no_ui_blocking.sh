@@ -453,4 +453,45 @@ else
   fail=1
 fi
 
+# Drawer must overlay the screen and scroll, so no menu item is unreachable.
+if grep -q 'android:id="@+id/drawerPanel"' "$LAY"    && grep -q 'android:scrollbars="vertical"' "$LAY"    && grep -q 'android:fillViewport="true"' "$LAY"; then
+  echo "ok   drawer-scrollable"
+else
+  echo "FAIL drawer-scrollable"
+  fail=1
+fi
+
+# Guided Drive wizard (no terminal knowledge required).
+if grep -q "OPEN GOOGLE CLOUD CONSOLE" "$UI"    && grep -q "showDriveTokenDialog" "$UI"    && grep -q "SIGN IN WITH BROWSER" "$UI"    && grep -q "SIGN OUT / UNLINK" "$UI"; then
+  echo "ok   drive-login-wizard"
+else
+  echo "FAIL drive-login-wizard"
+  fail=1
+fi
+
+# Drive uploads honour the configured folder (created on first use).
+if grep -q "ensureFolder" "$ROOT/app/src/main/java/com/openhwlab/core/CloudDrive.kt"    && grep -q "application/vnd.google-apps.folder" "$ROOT/app/src/main/java/com/openhwlab/core/CloudDrive.kt"; then
+  echo "ok   drive-folder-upload"
+else
+  echo "FAIL drive-folder-upload"
+  fail=1
+fi
+
+# Scientific browser is built in and scoped to http(s).
+SCI="$ROOT/app/src/main/java/com/openhwlab/ui/SciBrowserActivity.kt"
+if [ -f "$SCI" ] && grep -q "SciBrowserActivity" "$MAN"    && grep -q "btnSciBrowser" "$LAY"    && grep -q "arxiv.org" "$SCI"; then
+  echo "ok   scientific-browser"
+else
+  echo "FAIL scientific-browser"
+  fail=1
+fi
+
+# Advanced controls expose rates, delays and diagnostics from the menu.
+if grep -q "btnAdvanced" "$LAY"    && grep -q "showAllSensorRatesDialog" "$UI"    && grep -q "showAllSensorDelaysDialog" "$UI"    && grep -q "showDiagnosticsDialog" "$UI"; then
+  echo "ok   advanced-controls"
+else
+  echo "FAIL advanced-controls"
+  fail=1
+fi
+
 exit $fail

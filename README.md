@@ -132,8 +132,14 @@ The app is still a thin XML/Views UI, but the drawer now carries the cloud and c
 - **Cloud shell** — store host/user/port/key, then `OPEN IN TERMUX` hands the `ssh` command to
   Termux (needs `allow-external-apps`); otherwise it is copied to the clipboard. No SSH stack is bundled.
 - **Theme** — dark (default) / light / follow system, applied before the first frame.
+- **Scientific browser** — a scoped in-app WebView for Wikipedia, arXiv, Google Scholar, PubMed,
+  NIST and OpenStax, with URL/search bar and "send to system browser". Ready for future wiki/sci packages.
+- **Advanced controls** — set rates and listener delays for every enabled sensor at once, and open a
+  diagnostics panel with each sensor's advertised cap, GPU renderer, NNAPI/LiteRT availability and audio info.
 - **Beta updates** — in-app GitHub Releases checks; installs are always handed to the Android
   installer, never silent.
+
+The drawer is a scrollable overlay, so every section stays reachable on small screens.
 
 Upload a file from a shell too (same Drive token):
 
@@ -141,6 +147,22 @@ Upload a file from a shell too (same Drive token):
 export PTILO_DRIVE_TOKEN=ya29....        # or save it to ~/ptilo_drive_token.txt
 python3 ~/ptilo.py push run.ptiloexp     # name defaults to the file name
 ```
+
+### Accelerator exposure (honest limits)
+
+- **GPU — yes, for shader compute.** `0x02 gpu_compute` creates a real offscreen EGL/GLES context and
+  runs fragment shaders (`info`, `bench`, `heat`, `shader`, `shadersave`). LiteRT can also use its GPU
+  delegate for `.tflite` models (`0x11 ... delegate gpu`).
+- **NPU — mediated, not raw.** Android does not expose a generic NPU driver to apps. `0x03 npu_compute`
+  reports NNAPI presence and runs an INT8 conv stencil on CPU/DSP as a shape benchmark. Real accelerator
+  use goes through `0x11 litert_infer` with the NNAPI delegate. A model or app (including LiteRT-LM)
+  must ship its own runtime/delegate; Ptilo cannot hand another app's NPU to a process, and raw NPU
+  access would need a vendor delegate (QNN, NeuroPilot, …) added as a module.
+- **Audio — real I/O, not a generic DSP.** `0x0A audio_dsp` uses AudioRecord/AudioTrack at the device
+  sample rate for RMS, FFT, tones, chirps and WAV capture. Arbitrary DSP still belongs in a native
+  helper or a model; there is no public Android "audio co-processor" API to hand out.
+- **Caps are visible.** `module.maxRateHz()`, per-sensor `delay <ms>` and the ADVANCED → DIAGNOSTICS
+  panel show what the hardware actually reports, instead of pretending every device is the same.
 
 ### Compute from the shell
 
