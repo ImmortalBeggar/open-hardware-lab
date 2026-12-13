@@ -61,6 +61,14 @@
                 android:text="Sensor + compute daemon for any shell"
                 android:textColor="@color/text_dim"
                 android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/subtitleVersion"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Ptilo v0.0.0"
+                android:textColor="@color/text_dim"
+                android:textSize="10sp" />
         </LinearLayout>
 
         <TextView

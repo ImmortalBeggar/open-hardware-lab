@@ -78,6 +78,14 @@ object Protocol {
     const val OP_ACCESS: Byte = 0x1A
     const val OP_DONT_PANIC: Byte = 0x7F
 
+    /**
+     * Live self-diagnostics (Doctor module, id 0x7E). Payload is a text command:
+     *   "status"  / "health"  / "check"   full JSON status
+     *   "short"   one-line summary
+     * Adjacent to OP_DONT_PANIC (0x7F): doctor is the first thing you reach for.
+     */
+    const val OP_DOCTOR: Byte = 0x7E
+
     // Status
     const val ST_OK: Byte = 0x00
     const val ST_BAD_REQUEST: Byte = 0x01

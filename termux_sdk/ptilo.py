@@ -120,6 +120,8 @@ OP_SUBSCRIBE, OP_UNSUBSCRIBE = 0x0C, 0x0D
 OP_DEFAULTS = 0x0E
 OP_UPDATE = 0x19
 OP_ACCESS = 0x1A
+OP_DOCTOR = 0x7E
+OP_PANIC = 0x7F
 FLAG_PUSH = 0x01
 
 ST_OK = 0x00
@@ -1197,6 +1199,8 @@ def main(argv: List[str]) -> int:
             if len(args) < 2:
                 print("usage: exec <id> <command...>", file=sys.stderr); return 2
             out(ohl.exec(_id(args[0]), " ".join(args[1:])))
+        elif cmd == "doctor":
+            out(ohl.exec(_id("0x7e"), " ".join(args) if args else "status"))
         elif cmd == "bench":
             ohl.enable(MOD_CPU); ohl.enable(MOD_GPU); ohl.enable(MOD_NPU)
             out({"cpu": ohl.exec(MOD_CPU, "bench 300"),

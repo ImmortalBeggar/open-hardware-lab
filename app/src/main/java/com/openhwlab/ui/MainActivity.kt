@@ -749,6 +749,7 @@ class MainActivity : AppCompatActivity() {
         }
         renderAccelStatus()
         b.drawerVersion.text = "Ptilo v${BuildConfig.VERSION_NAME} • MIT • OHWL v2"
+        b.subtitleVersion.text = "Ptilo v${BuildConfig.VERSION_NAME}  •  ${BuildConfig.VERSION_CODE}"
     }
 
     private fun renderAccelStatus() {

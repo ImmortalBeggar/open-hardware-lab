@@ -511,6 +511,7 @@ class OpenHwLabService : Service() {
             Protocol.OP_DONT_PANIC -> "halt every module (DON'T PANIC)"
             Protocol.OP_UPDATE -> "change the update channel: ${String(payload, Charsets.UTF_8).trim()}"
             Protocol.OP_ACCESS -> "change the access policy: ${String(payload, Charsets.UTF_8).trim()}"
+            Protocol.OP_DOCTOR -> "run self-diagnostics (doctor)"
             else -> "run operation 0x%02X on $name".format(op)
         }
     }
@@ -529,6 +530,12 @@ class OpenHwLabService : Service() {
                     DontPanicController.triggerDontPanic()
                     notifyStatus("DON'T PANIC: halted")
                     Protocol.ST_OK to "HALTED".toByteArray()
+                }
+                Protocol.OP_DOCTOR -> {
+                    // Read-only self-diagnostics; always queryable, opt-in exposure via Termux flag.
+                    val m = ModuleRegistry.get(Protocol.OP_DOCTOR.toByte()) ?: return Protocol.ST_NOT_FOUND to ByteArray(0)
+                    if (!m.isTermuxExposed) return Protocol.ST_DENIED to ByteArray(0)
+                    Protocol.ST_OK to m.execute(payload)
                 }
                 Protocol.OP_SCAN -> Protocol.ST_OK to ElasticHardwareProbe.scan(applicationContext).toString().toByteArray()
                 Protocol.OP_INFO -> {

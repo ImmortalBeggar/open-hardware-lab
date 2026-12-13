@@ -159,5 +159,6 @@ object SystemModuleRegistrar {
     fun registerAll() {
         ModuleRegistry.registerIfAbsent(PowerTelemetryModule())
         ModuleRegistry.registerIfAbsent(TorchModule())
+        ModuleRegistry.registerIfAbsent(DoctorModule())
     }
 }
