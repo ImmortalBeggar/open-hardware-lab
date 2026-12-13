@@ -16,6 +16,7 @@ import android.os.Looper
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
+import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -63,6 +64,11 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var b: ActivityMainBinding
     private val ui = Handler(Looper.getMainLooper())
+    /** X position where the current drawer drag gesture started. */
+    private var dragStartX = 0f
+    /** Threshold (px) for dragging the panel leftwards to close the drawer. */
+    private val drawerCloseThresholdPx: Int
+        get() = (24 * resources.displayMetrics.density).toInt()
     private val ticker = object : Runnable {
         override fun run() {
             // Never let one misbehaving module take the whole UI down.
@@ -684,8 +690,24 @@ class MainActivity : AppCompatActivity() {
     /* ---------------- drawer + links ---------------- */
 
     private fun bindDrawer() {
-        b.btnDrawerMenu.setOnClickListener { toggleDrawer(true) }
+        // The drawer is opened by dragging from the left edge (no summon button).
+        // The scrim / backdrop still taps to close.
         b.drawerScrim.setOnClickListener { toggleDrawer(false) }
+        b.drawerPanel.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_MOVE -> {
+                    // Dragging the panel leftwards closes the drawer.
+                    if (event.rawX - dragStartX < -drawerCloseThresholdPx) {
+                        toggleDrawer(false)
+                    }
+                    false
+                }
+                MotionEvent.ACTION_DOWN -> { dragStartX = event.rawX; false }
+                else -> false
+            }
+            false
+        }
+        setupDrawerDrag()
         b.drawerGithub.setOnClickListener { toggleDrawer(false); openUrl("https://github.com/ImmortalBeggar") }
         b.drawerGmail.setOnClickListener { toggleDrawer(false); openUrl("https://mail.google.com") }
         b.drawerTelegram.setOnClickListener { toggleDrawer(false); openUrl("https://t.me/Fellow_cultivators_chat_group") }
@@ -1193,6 +1215,40 @@ class MainActivity : AppCompatActivity() {
             panel.animate().translationX(-panel.width.toFloat()).setDuration(200)
             scrim.animate().alpha(0f).setDuration(200)
             root.visibility = View.GONE
+        }
+    }
+
+    /**
+     * Open the drawer by dragging from the left edge of the screen (no summon button).
+     * A short drag starting within the left edge threshold opens it; the panel can be
+     * dragged left (handled in bindDrawer) or the scrim tapped to close it.
+     */
+    private fun setupDrawerDrag() {
+        val edgeWidthDp = 48
+        val thresholdDp = 24
+        val density = resources.displayMetrics.density
+        val edgeWidthPx = edgeWidthDp * density
+        val thresholdPx = thresholdDp * density
+
+        b.contentRoot.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    dragStartX = event.rawX
+                    false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - dragStartX
+                    if (dragStartX <= edgeWidthPx && dx > thresholdPx) {
+                        toggleDrawer(true)
+                    }
+                    false
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    dragStartX = 0f
+                    false
+                }
+                else -> false
+            }
         }
     }
 
