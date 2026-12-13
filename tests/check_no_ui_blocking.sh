@@ -395,14 +395,6 @@ fi
 LAY="$ROOT/app/src/main/res/layout/activity_main.xml"
 UI="$ROOT/app/src/main/java/com/openhwlab/ui/MainActivity.kt"
 
-if grep -q "btnDrawerMenu" "$LAY" && grep -q "drawerRoot" "$LAY" \
-   && grep -q "toggleDrawer" "$UI"; then
-  echo "ok   drawer-toggle"
-else
-  echo "FAIL drawer-toggle"
-  fail=1
-fi
-
 # About links are clickable and open the browser.
 if grep -q "aboutGithub" "$LAY" && grep -q "openUrl" "$UI" \
    && grep -q "textIsSelectable" "$LAY"; then
@@ -453,11 +445,14 @@ else
   fail=1
 fi
 
-# Drawer must overlay the screen and scroll, so no menu item is unreachable.
-if grep -q 'android:id="@+id/drawerPanel"' "$LAY"    && grep -q 'android:scrollbars="vertical"' "$LAY"    && grep -q 'android:fillViewport="true"' "$LAY"; then
-  echo "ok   drawer-scrollable"
+# Drawer opens by dragging from the left edge (no summon button); scrollable so no
+# menu item is unreachable.
+if grep -q "drawerDragEdge" "$LAY" && grep -q "drawerRoot" "$LAY" \
+   && grep -q "setupDrawerDrag" "$UI" && grep -q 'android:scrollbars="vertical"' "$LAY" \
+   && grep -q 'android:fillViewport="true"' "$LAY"; then
+  echo "ok   drawer-toggle"
 else
-  echo "FAIL drawer-scrollable"
+  echo "FAIL drawer-toggle"
   fail=1
 fi
 
