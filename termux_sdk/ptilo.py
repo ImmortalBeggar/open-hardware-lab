@@ -32,6 +32,10 @@ Commands:
     bench                  quick CPU + GPU benchmark via exec
     panic | ping
 
+Telegram bridge (bring-your-own API id/hash from my.telegram.org):
+    tg <command>            standalone Telethon client for chats / topic forums / files
+                            (setup, login, dialogs, send, sendfile, join, me)
+
 Compute shortcuts (real hardware work, not simulations):
     gpu [size] [iters]                     GPU throughput benchmark
     shader <w> <h> <fragment-shader>       run GLSL on the GPU, prints digest + sample
@@ -1085,6 +1089,11 @@ def main(argv: List[str]) -> int:
         print(__doc__.strip())
         return 2
     cmd, args = argv[1].lower(), argv[2:]
+    # Telegram bridge is standalone (no OHWL daemon needed): run your own
+    # Telethon client against Telegram with bring-your-own API id/hash.
+    if cmd == "tg":
+        from ptilo_telegram import main as tg_main
+        return tg_main(args)
     ohl = OpenHardwareLab()
     try:
         if cmd == "up":
