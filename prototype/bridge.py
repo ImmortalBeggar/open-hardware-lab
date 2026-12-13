@@ -7,7 +7,7 @@ the OHWL v2 binary protocol directly. This process sits in between:
 
     Chrome  --HTTP/WebSocket-->  bridge.py  --OHWL v2/TCP-->  Open Hardware Lab daemon
 
-It reuses the official SDK (termux_sdk/open_hw_lab.py) so protocol details stay in one place.
+It reuses the official SDK (termux_sdk/ptilo.py) so protocol details stay in one place.
 
 Run:
     python3 prototype/bridge.py [--port 8099] [--token TOKEN]

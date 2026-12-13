@@ -3,17 +3,17 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Open Hardware Lab — every phone is a lab</title>
+<title>PTILO — Open Hardware Lab</title>
 <meta name="description" content="Turn any Android phone into a scriptable hardware laboratory. Sensors, compute, and radios — exposed to Termux and any shell. No root, no cloud, no accounts." />
-<meta property="og:title" content="Open Hardware Lab (OHL)" />
+<meta property="og:title" content="PTILO — Open Hardware Lab" />
 <meta property="og:description" content="Every phone is a lab. Script your phone's sensors, GPU, camera, radios and more from any shell — no root, no cloud." />
 <meta property="og:type" content="website" />
-<meta property="og:url" content="https://immortalbeggar.github.io/open-hardware-lab/" />
-<meta property="og:image" content="https://immortalbeggar.github.io/open-hardware-lab/owl-share.jpg" />
+<meta property="og:url" content="https://immortalbeggar.github.io/ptilo/" />
+<meta property="og:image" content="https://immortalbeggar.github.io/ptilo/owl-share.jpg" />
 <meta property="og:image:width" content="512" />
 <meta property="og:image:height" content="512" />
 <meta name="twitter:card" content="summary" />
-<meta name="twitter:image" content="https://immortalbeggar.github.io/open-hardware-lab/owl-share.jpg" />
+<meta name="twitter:image" content="https://immortalbeggar.github.io/ptilo/owl-share.jpg" />
 <link rel="icon" type="image/png" href="owl-128.png" />
 <link rel="apple-touch-icon" href="owl.png" />
 <style>
@@ -96,6 +96,7 @@
   .stat .l{color:var(--dim);font-size:13px;margin-top:4px}
 
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;margin-top:40px}
+  .callout{background:var(--card2);border:1px solid var(--accent);border-radius:16px;padding:18px 22px;color:var(--text);font-size:14.5px;line-height:1.7;margin-bottom:26px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;transition:.18s}
   .card:hover{transform:translateY(-3px);border-color:var(--accent);box-shadow:0 14px 40px rgba(76,201,240,.08)}
   .card .ic{width:42px;height:42px;border-radius:11px;display:grid;place-items:center;font-size:20px;margin-bottom:14px;background:rgba(76,201,240,.12);border:1px solid rgba(76,201,240,.2)}
@@ -150,14 +151,14 @@
   <div class="wrap">
     <div class="logo">
       <img class="owl" src="owl-128.png" alt="Open Hardware Lab owl mascot" width="34" height="34"/>
-      <b>OPEN HARDWARE LAB</b><span>/ OHL</span></div>
+      <b>PTILO</b><span>— Open Hardware Lab</span></div>
     <div class="links">
       <a href="#features">Features</a>
       <a href="#demo">Demo</a>
       <a href="#how">How it works</a>
       <a href="#science">For science</a>
       <a href="#roadmap">Roadmap</a>
-      <a class="btn small primary" href="https://github.com/ImmortalBeggar/open-hardware-lab/releases/latest">Download APK</a>
+      <a class="btn small primary" href="https://github.com/ImmortalBeggar/ptilo/releases/latest">Download APK</a>
     </div>
   </div>
 </nav>
@@ -165,18 +166,18 @@
 <header>
   <div class="wrap">
     <div class="eyebrow"><span class="dot"></span> v0.16.0 · open source · MIT</div>
-    <h1>Every phone<br/><span class="grad">is a laboratory.</span></h1>
-    <p class="tagline">Turn any Android device into a scriptable hardware instrument — sensors, compute, cameras and radios — exposed to <b>Termux</b> and any shell. No root. No cloud. No accounts.</p>
+    <h1>PTILO</h1>
+    <p class="tagline"><b>Open Hardware Lab — Every phone is a laboratory.</b><br/>Turn any Android device into a scriptable hardware instrument — sensors, compute, cameras and radios — exposed to <b>Termux</b> and any shell. No root. No cloud. No accounts.</p>
     <div class="herocta">
-      <a class="btn primary" href="https://github.com/ImmortalBeggar/open-hardware-lab/releases/latest">↓ Get the APK</a>
-      <a class="btn ghost" href="https://github.com/ImmortalBeggar/open-hardware-lab">★ Star on GitHub</a>
+      <a class="btn primary" href="https://github.com/ImmortalBeggar/ptilo/releases/latest">↓ Get the APK</a>
+      <a class="btn ghost" href="https://github.com/ImmortalBeggar/ptilo">★ Star on GitHub</a>
       <a class="btn ghost" href="https://t.me/Fellow_cultivators_chat_group">Join the Telegram</a>
     </div>
-    <div class="micro">one line in Termux → <code>curl -fsSL https://raw.githubusercontent.com/ImmortalBeggar/open-hardware-lab/main/termux_sdk/open_hw_lab.py -o ~/ohl.py</code></div>
+    <div class="micro">one line in Termux → <code>curl -fsSL https://raw.githubusercontent.com/ImmortalBeggar/ptilo/main/termux_sdk/ptilo.py -o ~/ptilo.py</code></div>
 
     <div class="term-wrap reveal">
       <div class="term">
-        <div class="term-bar"><span class="d r"></span><span class="d y"></span><span class="d g"></span><span class="t">termux — python3 ~/ohl.py</span></div>
+        <div class="term-bar"><span class="d r"></span><span class="d y"></span><span class="d g"></span><span class="t">termux — python3 ~/ptilo.py</span></div>
         <div class="term-body" id="term"></div>
       </div>
     </div>
@@ -201,7 +202,7 @@
       <div class="card"><div class="ic">📷</div><h3>Camera, audio &amp; speech</h3><p>Offscreen luminance and motion, still JPEG capture, mic RMS / FFT / ultrasonic sweeps, WAV recording, text-to-speech and speech-to-text.</p><span class="code">0x0E · 0x0A · 0x15 · 0x16</span></div>
       <div class="card"><div class="ic">📶</div><h3>Radios &amp; I/O</h3><p>BLE and Wi-Fi scanning, USB host with raw bulk/control transfers, NFC, haptics, flashlight and battery telemetry.</p><span class="code">0x0F · 0x10 · 0x12 · 0x13 · 0x14</span></div>
       <div class="card"><div class="ic">👆</div><h3>Touch &amp; buttons</h3><p>Global digitizer samples — multi-touch positions, pressure, size, tool — and hardware key events, observed through accessibility without ever blocking them.</p><span class="code">0x18 · touch on 30</span></div>
-      <div class="card"><div class="ic">🧪</div><h3>Record reproducible experiments</h3><p>In-app LAB recorder or shell <code>.ohlexp</code> scripts produce bundles: CSV data, hardware manifest, logs and a ready citation.</p><span class="code">experiment · run script.ohlexp</span></div>
+      <div class="card"><div class="ic">🧪</div><h3>Record reproducible experiments</h3><p>In-app LAB recorder or shell <code>.ptiloexp</code> scripts produce bundles: CSV data, hardware manifest, logs and a ready citation.</p><span class="code">experiment · run script.ptiloexp</span></div>
       <div class="card"><div class="ic">🛟</div><h3>DON'T PANIC</h3><p>A kill switch that halts every module instantly and blocks re-enable until you reset. Safety by design, from the UI, notification or socket.</p><span class="code">panic · reset</span></div>
     </div>
   </div>
@@ -213,20 +214,20 @@
     <h2>Your phone, scripted like a server</h2>
     <p class="lede">The zero-dependency Python SDK turns the phone into a host you can <code>stream</code>, <code>watch</code>, <code>alarm</code> and <code>experiment</code> on — from a laptop over SSH, or straight in Termux.</p>
     <div class="install">
-      <div class="sh"><span class="p">$</span> python3 ~/ohl.py stream 0x20 100      <span class="o"># accelerometer at 100 Hz</span>
+      <div class="sh"><span class="p">$</span> python3 ~/ptilo.py stream 0x20 100      <span class="o"># accelerometer at 100 Hz</span>
 <span class="o">  ts_ns           x        y        z</span>
   1204010900    0.21     9.78     0.33
   1204020900    0.18     9.81     0.29
   1204030900    0.24     9.79     0.35
 
-<span class="p">$</span> python3 ~/ohl.py gpu 1024 256            <span class="o"># real GPU throughput</span>
+<span class="p">$</span> python3 ~/ptilo.py gpu 1024 256            <span class="o"># real GPU throughput</span>
   <span class="c">gpu_compute · 3937 GFLOPS · 1024×1024 · 256 iters</span>
 
-<span class="p">$</span> python3 ~/ohl.py alarm 0x20 --above 4 --axis 0 --seconds 10 --vibrate
+<span class="p">$</span> python3 ~/ptilo.py alarm 0x20 --above 4 --axis 0 --seconds 10 --vibrate
   <span class="o">watching sensor_t1_accelerometer_32 · triggers when x &gt; 4</span>
   <span class="c">⚠ trigger at 4.82 m/s² → vibration + CSV log</span>
 
-<span class="p">$</span> python3 ~/ohl.py run drop-test.ohlexp        <span class="o"># reproducible bundle</span>
+<span class="p">$</span> python3 ~/ptilo.py run drop-test.ptiloexp        <span class="o"># reproducible bundle</span>
   <span class="c">saved ~/ohl-experiments/drop-test-12122026/ (CSV + manifest + citation)</span></div>
     </div>
   </div>
@@ -238,7 +239,7 @@
     <h2>Three steps, one line</h2>
     <div class="steps3">
       <div class="s3"><div class="num">01</div><h3>Install the APK</h3><p>Pick arm64 or 32-bit. Open once — it writes a token and starts a foreground daemon on <code>127.0.0.1:47820</code>.</p></div>
-      <div class="s3"><div class="num">02</div><h3>Drop in the SDK</h3><p>One curl to fetch <code>ohl.py</code> — a single zero-dependency Python file. The token is auto-discovered from Downloads.</p></div>
+      <div class="s3"><div class="num">02</div><h3>Drop in the SDK</h3><p>One curl to fetch <code>ptilo.py</code> — a single zero-dependency Python file. The token is auto-discovered from Downloads.</p></div>
       <div class="s3"><div class="num">03</div><h3>Script your hardware</h3><p><code>list</code>, <code>stream</code>, <code>alarm</code>, <code>experiment</code> — the phone is now a host you can automate from anywhere.</p></div>
     </div>
   </div>
@@ -248,7 +249,8 @@
   <div class="wrap">
     <div class="kicker">For science</div>
     <h2>Why this matters</h2>
-    <p class="lede">A decade ago, the sensors inside a single smartphone would have filled a university bench and cost more than a car. Today everyone carries that lab in a pocket — locked inside a black box they can't script. Open Hardware Lab opens the box.</p>
+    <p class="lede">A decade ago, the sensors inside a single smartphone would have filled a university bench and cost more than a car. Today everyone carries that lab in a pocket — locked inside a black box they can't script. Ptilo (Open Hardware Lab) opens the box.</p>
+    <div class="callout"><b>Named after <i>Ptilopsis leucotis</i> (the shapeshifting White-faced Owl) — a bird that dynamically reshapes its silhouette from a wide, puffed-out stance to a razor-thin stealth profile to match its environment. Like its namesake, <b>Ptilo</b> scales elastically: shrinking down to a micro-daemon on a 1 GB legacy tablet, or expanding across 50+ sensors, GPUs, and radios on a modern flagship.</div>
     <div class="grid">
       <div class="card"><div class="ic">🔭</div><h3>Citizen science at scale</h3><p>A network of idle phones becomes a distributed observatory — magnetic-field mapping, air-pressure weather grids, noise and vibration surveys.</p></div>
       <div class="card"><div class="ic">🎓</div><h3>Education that touches real silicon</h3><p>Students can watch a gyroscope's raw drift, run an FFT on real audio, or benchmark a GPU — no simulator, no expensive kit.</p></div>
@@ -262,9 +264,9 @@
   <div class="wrap">
     <div class="kicker">Roadmap</div>
     <h2>Where it's going</h2>
-    <p class="lede">v0.16 is the foundation. The roadmap is driven by what experimenters actually need — and modules can grow without rebuilding the APK.</p>
+    <p class="lede">v0.19 adds the cloud layer — browser Google Drive upload, view profiles and day/night themes — on top of the v0.16 sensor foundation. Modules still grow without rebuilding the APK.</p>
     <div class="road">
-      <div class="step done"><div class="node"></div><div class="body"><h4>v0.16 — the foundation <span class="tag now">now</span></h4><p>50+ modules, dynamic sensors, real compute, raw GNSS, touch &amp; buttons, .ohlexp experiments, alarm, safe defaults, two APKs.</p></div></div>
+      <div class="step done"><div class="node"></div><div class="body"><h4>v0.16–0.19 — foundation + cloud <span class="tag now">now</span></h4><p>50+ modules, dynamic sensors, real compute, raw GNSS, touch &amp; buttons, .ptiloexp experiments, alarm, safe defaults, two APKs — plus browser Drive upload, view profiles, SSH targets and themes.</p></div></div>
       <div class="step"><div class="node"></div><div class="body"><h4>Distributed observatory <span class="tag next">next</span></h4><p>Many phones → one dataset. A mesh mode that syncs sensor streams and publishes them for collective experiments.</p></div></div>
       <div class="step"><div class="node"></div><div class="body"><h4>Web dashboard <span class="tag next">next</span></h4><p>Live graphs of every stream in the browser — view and export what your phone measures, no terminal required.</p></div></div>
       <div class="step"><div class="node"></div><div class="body"><h4>Module marketplace <span class="tag next">next</span></h4><p>Hot-loadable modules and scripts others can share, so the lab grows with its community — without rebuilding.</p></div></div>
@@ -277,10 +279,10 @@
   <div class="wrap">
     <div class="cta">
       <h2>Put your phone to work.</h2>
-      <p>Open Hardware Lab is free, open source, and built for everyone who thinks the hardware they already own should be usable for science.</p>
+      <p>Ptilo is free, open source, and built for everyone who thinks the hardware they already own should be usable for science.</p>
       <div class="herocta">
-        <a class="btn primary" href="https://github.com/ImmortalBeggar/open-hardware-lab/releases/latest">↓ Download the APK</a>
-        <a class="btn ghost" href="https://github.com/ImmortalBeggar/open-hardware-lab">Contribute on GitHub</a>
+        <a class="btn primary" href="https://github.com/ImmortalBeggar/ptilo/releases/latest">↓ Download the APK</a>
+        <a class="btn ghost" href="https://github.com/ImmortalBeggar/ptilo">Contribute on GitHub</a>
       </div>
     </div>
   </div>
@@ -289,8 +291,8 @@
 <footer>
   <div class="wrap">
     <div class="l">
-      <span><b>Open Hardware Lab</b> (OHL)</span>
-      <a href="https://github.com/ImmortalBeggar/open-hardware-lab">GitHub</a>
+      <span><b>PTILO — Open Hardware Lab</b></span>
+      <a href="https://github.com/ImmortalBeggar/ptilo">GitHub</a>
       <a href="https://t.me/Fellow_cultivators_chat_group">Telegram</a>
     </div>
     <span>By Gorky Abrol (ImmortalBeggar) and friends · MIT software · CC BY-SA 4.0 datasets</span>
@@ -304,11 +306,11 @@
 
   // typing terminal
   const steps = [
-    {cmd:'python3 ~/ohl.py up', out:['daemon running · 53 modules · 127.0.0.1:47820']},
-    {cmd:'python3 ~/ohl.py list', out:['0x01 cpu_compute      Compute','0x02 gpu_compute      Compute','0x0C gnss_location    Radio','0x0E camera_luma      Sensor','0x20 sensor_t1_acc... Sensor','0x18 touch            Sensor','… 53 modules · 4 enabled']},
-    {cmd:'python3 ~/ohl.py stream 0x20 100', out:['  x=0.21  y=9.78  z=0.33','  x=0.18  y=9.81  z=0.29','  x=0.24  y=9.79  z=0.35','^C']},
-    {cmd:'python3 ~/ohl.py gpu 1024 256', out:['gpu_compute · 3937 GFLOPS (offscreen GLES)']},
-    {cmd:'python3 ~/ohl.py touch on 30', out:['capturing digitizer — tap the screen','  seq=4 DOWN  p=1  (540, 1200)  pr=0.61']},
+    {cmd:'python3 ~/ptilo.py up', out:['daemon running · 53 modules · 127.0.0.1:47820']},
+    {cmd:'python3 ~/ptilo.py list', out:['0x01 cpu_compute      Compute','0x02 gpu_compute      Compute','0x0C gnss_location    Radio','0x0E camera_luma      Sensor','0x20 sensor_t1_acc... Sensor','0x18 touch            Sensor','… 53 modules · 4 enabled']},
+    {cmd:'python3 ~/ptilo.py stream 0x20 100', out:['  x=0.21  y=9.78  z=0.33','  x=0.18  y=9.81  z=0.29','  x=0.24  y=9.79  z=0.35','^C']},
+    {cmd:'python3 ~/ptilo.py gpu 1024 256', out:['gpu_compute · 3937 GFLOPS (offscreen GLES)']},
+    {cmd:'python3 ~/ptilo.py touch on 30', out:['capturing digitizer — tap the screen','  seq=4 DOWN  p=1  (540, 1200)  pr=0.61']},
   ];
   const term = document.getElementById('term');
   function typeLine(parent, text, cls){

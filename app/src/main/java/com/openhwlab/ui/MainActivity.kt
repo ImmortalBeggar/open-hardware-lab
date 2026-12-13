@@ -22,6 +22,7 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.app.ActivityCompat
@@ -30,7 +31,12 @@ import com.openhwlab.BuildConfig
 import com.openhwlab.R
 import com.openhwlab.core.AccessControl
 import com.openhwlab.core.AppCtx
+import com.openhwlab.core.ThemeMode
+import com.openhwlab.core.CloudDrive
+import com.openhwlab.core.CloudShell
+import com.openhwlab.core.GoogleAuth
 import com.openhwlab.core.PresetStore
+import com.openhwlab.core.ViewProfile
 import com.openhwlab.core.DontPanicController
 import com.openhwlab.core.ElasticHardwareProbe
 import com.openhwlab.core.LabRecorder
@@ -68,10 +74,30 @@ class MainActivity : AppCompatActivity() {
     }
     private var built = false
     private var moduleQuery = ""
+
+    /** Pick any file/script from storage and upload it to the linked Drive account. */
+    private val pickUpload = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri ?: return@registerForActivityResult
+        if (!CloudDrive.isLinked(this)) { toast("Link Google Drive first"); return@registerForActivityResult }
+        toast("Uploading selected file...")
+        Thread {
+            val name = queryDisplayName(uri) ?: "upload.bin"
+            val tmp = java.io.File(cacheDir, name)
+            runCatching {
+                contentResolver.openInputStream(uri)?.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            }
+            val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+            val r = CloudDrive.upload(this, tmp, mime)
+            runOnUiThread {
+                toast(if (r.ok) "Uploaded: ${r.name}" else "Upload failed: ${r.error}")
+            }
+        }.start()
+    }
     private enum class Tab { DEVICE, MODULES, COMPUTE, LAB, LOGS }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installCrashLogger()
+        if (ThemeMode.isLight(this)) setTheme(R.style.Theme_OpenHardwareLab_Day)
         super.onCreate(savedInstanceState)
         AppCtx.init(applicationContext)
         b = ActivityMainBinding.inflate(layoutInflater)
@@ -655,9 +681,193 @@ class MainActivity : AppCompatActivity() {
         b.drawerTermux.setOnClickListener { toggleDrawer(false); openUrl("https://termux.com") }
         b.drawerXchat.setOnClickListener { toggleDrawer(false); openUrl("https://xchat.com") }
         // About card links: open in the browser; they are also text-selectable so they can be copied.
-        b.aboutGithub.setOnClickListener { openUrl("https://github.com/ImmortalBeggar/open-hardware-lab") }
+        b.aboutGithub.setOnClickListener { openUrl("https://github.com/ImmortalBeggar/ptilo") }
         b.aboutTelegram.setOnClickListener { openUrl("https://t.me/Fellow_cultivators_chat_group") }
-        b.aboutDocs.setOnClickListener { openUrl("https://immortalbeggar.github.io/open-hardware-lab/") }
+        b.aboutDocs.setOnClickListener { openUrl("https://immortalbeggar.github.io/ptilo/") }
+
+        renderProfile()
+        b.btnProfileNext.setOnClickListener { cycleProfile() }
+        renderDriveStatus()
+        b.btnDriveLink.setOnClickListener { showDriveLinkDialog() }
+        b.btnDriveUpload.setOnClickListener { uploadLogsToDrive() }
+        renderCloudShell()
+        b.btnCloudShell.setOnClickListener { showCloudShellDialog() }
+        b.btnDriveUploadFile.setOnClickListener { pickUpload.launch(arrayOf("*/*")) }
+        b.btnCloudShellRun.setOnClickListener { openCloudShellInTermux() }
+        renderTheme()
+        b.btnThemeNext.setOnClickListener { cycleTheme() }
+    }
+
+    private fun renderProfile() {
+        val p = ViewProfile.get(this)
+        b.drawerProfile.text = "profile: ${p.label}"
+        // apply visibility
+        b.tabCompute.visibility = if (ViewProfile.showCompute(p)) View.VISIBLE else View.GONE
+        b.tabLab.visibility = if (ViewProfile.showLab(p)) View.VISIBLE else View.GONE
+        b.tabLogs.visibility = if (ViewProfile.showLogs(p)) View.VISIBLE else View.GONE
+    }
+
+    private fun cycleProfile() {
+        val all = ViewProfile.Profile.values()
+        val cur = ViewProfile.get(this)
+        val next = all[(all.indexOf(cur) + 1) % all.size]
+        ViewProfile.set(this, next)
+        renderProfile()
+        toast("Profile: ${next.label}")
+    }
+
+    private fun renderDriveStatus() {
+        b.drawerDriveStatus.text = if (CloudDrive.isLinked(this)) "linked (${CloudDrive.email(this) ?: "token set"})" else "not linked (paste a Drive OAuth token)"
+    }
+
+    private fun showDriveLinkDialog() {
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 20, 40, 0) }
+        val idEd = EditText(this).apply { hint = "Google OAuth Client ID (Desktop app)"; setText(GoogleAuth.clientId(this@MainActivity)) }
+        val tokEd = EditText(this).apply { hint = "Or paste access token (optional)"; setText(CloudDrive.token(this@MainActivity) ?: "") }
+        wrap.addView(idEd); wrap.addView(tokEd)
+        AlertDialog.Builder(this)
+            .setTitle("Google Drive sign-in")
+            .setMessage("Sign in via browser (recommended) or paste a token. Browser sign-in needs a Google OAuth Client ID (Desktop/installed app type, PKCE).")
+            .setView(wrap)
+            .setPositiveButton("Sign in (browser)") { _, _ ->
+                val cid = idEd.text.toString().trim()
+                GoogleAuth.setClientId(this, cid)
+                val manual = tokEd.text.toString().trim()
+                if (manual.isNotEmpty()) {
+                    CloudDrive.setToken(this, manual, null)
+                    renderDriveStatus(); toast("Token saved"); return@setPositiveButton
+                }
+                toast("Opening browser for Google sign-in...")
+                Thread {
+                    val r = GoogleAuth.signIn(this)
+                    runOnUiThread {
+                        renderDriveStatus()
+                        toast(if (r.ok) "Drive linked${r.email?.let { ": $it" } ?: ""}" else "Sign-in failed: ${r.error}")
+                    }
+                }.start()
+            }
+            .setNeutralButton("Save token only") { _, _ ->
+                GoogleAuth.setClientId(this, idEd.text.toString().trim())
+                val t = tokEd.text.toString().trim()
+                CloudDrive.setToken(this, t.ifEmpty { null }, null)
+                renderDriveStatus(); toast(if (t.isEmpty()) "Drive unlinked" else "Token saved")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun uploadLogsToDrive() {
+        if (!CloudDrive.isLinked(this)) { toast("Link Google Drive first"); return }
+        val outs = recentUploadFiles()
+        val names = (listOf("Daemon logs (snapshot)") + outs.map { it.name }).toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Upload to Google Drive")
+            .setItems(names) { _, which ->
+                val file = if (which == 0) {
+                    val log = java.io.File(cacheDir, "ohl-log-upload.txt")
+                    log.writeText(OhlLog.snapshot().joinToString("\n"))
+                    log
+                } else outs[which - 1]
+                toast("Uploading ${file.name}...")
+                Thread {
+                    val mime = when {
+                        file.name.endsWith(".json") -> "application/json"
+                        file.name.endsWith(".csv") -> "text/csv"
+                        file.name.endsWith(".txt") || file.name.endsWith(".log") -> "text/plain"
+                        else -> "application/octet-stream"
+                    }
+                    val r = CloudDrive.upload(this, file, mime)
+                    runOnUiThread { toast(if (r.ok) "Uploaded: ${r.name}" else "Upload failed: ${r.error}") }
+                }.start()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun recentUploadFiles(): List<java.io.File> {
+        val dir = getExternalFilesDir(null) ?: filesDir
+        val all = dir.walkTopDown().maxDepth(3)
+            .filter { it.isFile && (it.name.endsWith(".ptiloexp") || it.name.endsWith(".ohlexp") || it.name.endsWith(".csv") || it.name.endsWith(".json") || it.name.endsWith(".log") || it.name.endsWith(".wav") || it.name.endsWith(".jpg")) }
+            .sortedByDescending { it.lastModified() }
+            .take(12)
+            .toList()
+        return all
+    }
+
+    private fun renderCloudShell() {
+        val c = CloudShell.get(this)
+        b.drawerCloudShell.text = if (c.host.isBlank()) "not configured" else CloudShell.sshCommand(c)
+    }
+
+    private fun showCloudShellDialog() {
+        val c = CloudShell.get(this)
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 20, 40, 0) }
+        val host = EditText(this).apply { hint = "host (e.g. 1.2.3.4)"; setText(c.host) }
+        val user = EditText(this).apply { hint = "user"; setText(c.user) }
+        val port = EditText(this).apply { hint = "port"; setText(c.port.toString()) }
+        val key = EditText(this).apply { hint = "key path (optional)"; setText(c.keyPath) }
+        wrap.addView(host); wrap.addView(user); wrap.addView(port); wrap.addView(key)
+        AlertDialog.Builder(this)
+            .setTitle("Cloud shell (SSH)")
+            .setMessage("Configure an SSH target. Run the command in Termux to stream/work on a VM/cloud.")
+            .setView(wrap)
+            .setPositiveButton("Save") { _, _ ->
+                val cfg = CloudShell.Cfg(host.text.toString(), user.text.toString(), port.text.toString().toIntOrNull() ?: 22, key.text.toString())
+                CloudShell.set(this, cfg)
+                renderCloudShell()
+                val cmd = CloudShell.sshCommand(cfg)
+                if (cmd.isNotEmpty()) {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("ssh", cmd))
+                    toast("SSH command copied")
+                } else toast("Cloud shell cleared")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun queryDisplayName(uri: android.net.Uri): String? {
+        return runCatching {
+            contentResolver.query(uri, null, null, null, null)?.use { c ->
+                val i = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                if (i >= 0 && c.moveToFirst()) c.getString(i) else null
+            }
+        }.getOrNull()
+    }
+
+    /**
+     * Hand the configured ssh command to Termux. Works when Termux is installed and
+     * "allow-external-apps" is enabled; otherwise the command is copied to the clipboard.
+     */
+    private fun openCloudShellInTermux() {
+        val c = CloudShell.get(this)
+        val cmd = CloudShell.sshCommand(c)
+        if (cmd.isEmpty()) { toast("Configure SSH first"); return }
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("ssh", cmd))
+        val i = Intent("com.termux.RUN_COMMAND").apply {
+            setClassName("com.termux", "com.termux.app.RunCommandService")
+            putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/ssh")
+            putExtra("com.termux.RUN_COMMAND_ARGUMENTS", CloudShell.sshArgs(c))
+            putExtra("com.termux.RUN_COMMAND_BACKGROUND", false)
+        }
+        val ok = runCatching { startService(i) }.isSuccess
+        toast(
+            if (ok) "Opening in Termux…"
+            else "SSH command copied. Install Termux and enable allow-external-apps, then paste it."
+        )
+    }
+
+    private fun renderTheme() {
+        b.drawerTheme.text = "theme: ${ThemeMode.get(this).label}"
+    }
+
+    private fun cycleTheme() {
+        val next = ThemeMode.next(this)
+        ThemeMode.set(this, next)
+        ThemeMode.apply(next)
+        toast("Theme: ${next.label}")
+        recreate()
     }
 
     private fun toggleDrawer(open: Boolean) {
@@ -1107,7 +1317,7 @@ class MainActivity : AppCompatActivity() {
             MODULE ${ModuleRegistry.all().size} • PROTOCOL OHWL v2 • ABI $abis
             DEVICE $tier
             LICENSE MIT for software, CC BY-SA 4.0 for public datasets.
-            CODE github.com/ImmortalBeggar/open-hardware-lab
+            CODE github.com/ImmortalBeggar/ptilo
             © 2026 Gorky Abrol (ImmortalBeggar) and friends
             Telegram t.me/Fellow_cultivators_chat_group
         """.trimIndent()

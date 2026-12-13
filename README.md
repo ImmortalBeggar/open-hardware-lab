@@ -1,15 +1,17 @@
-# Open Hardware Lab (OHL)
+# Ptilo — Open Hardware Lab
 
-> **Live site:** https://immortalbeggar.github.io/open-hardware-lab/ — a shareable product page
+> **Live site:** https://immortalbeggar.github.io/ptilo/ — a shareable product page
 > with features, demo and roadmap.
 
 > **Vision: every phone is a lab.**
 >
 > Most people carry more sensors than a 2010 university lab had — accelerometers, gyroscopes,
 > magnetometers, barometers, GNSS, cameras, microphones, radios — yet all of it is locked
-> inside an opaque black box you cannot script. Open Hardware Lab tears that wall down: it
+> inside an opaque black box you cannot script. Ptilo (Open Hardware Lab) tears that wall down: it
 > turns any Android device into a scriptable, open hardware instrument you can drive from a
 > single line in Termux or any shell.
+>
+> **The name:** Named after *Ptilopsis leucotis* (the shapeshifting White-faced Owl) — a bird that dynamically reshapes its silhouette from a wide, puffed-out stance to a razor-thin stealth profile to match its environment. Like its namesake, **Ptilo** scales elastically: shrinking down to a micro-daemon on a 1 GB legacy tablet, or expanding across 50+ sensors, GPUs, and radios on a modern flagship.
 >
 > Why it was made:
 > - **No root, no cloud, no accounts.** The hardware is already yours; you should be able to use it.
@@ -24,7 +26,7 @@
 > **Author:** Gorky Abrol (ImmortalBeggar) and friends · Telegram:
 > [Fellow cultivators chat group](https://t.me/Fellow_cultivators_chat_group)
 
-A lightweight Android foreground daemon that exposes the device's sensors and hardware to
+A lightweight Android foreground daemon (Ptilo / Open Hardware Lab) that exposes the device's sensors and hardware to
 **Termux / any shell** over a local socket, using a small binary protocol. Built to scale down
 to 1 GB / 32-bit tablets and up to modern flagships, and to gain modules without rebuilding.
 
@@ -63,7 +65,7 @@ to 1 GB / 32-bit tablets and up to modern flagships, and to gain modules without
   - `0x17` Display matrix — resolution, density, refresh, supported modes, HDR types,
     current brightness (read-only).
 - **Battery / power telemetry** `0x0D` and **torch** `0x0B`.
-- **Scrollable, segmented logs**: in-app panels plus `ohl.py logs N`.
+- **Scrollable, segmented logs**: in-app panels plus `ptilo.py logs N`.
 
 ## Why TCP and not a Unix socket
 
@@ -81,7 +83,7 @@ proot-distro login ubuntu -- bash -lc '
   export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-arm64
   export ANDROID_HOME=/root/android-sdk
   export PATH=$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH
-  cd /root/open-hardware-lab
+  cd /root/ptilo
   ./gradlew :app:assembleArm64Debug :app:assembleArm32Debug
 '
 ```
@@ -98,67 +100,89 @@ Each APK contains only its own ABI's native libraries (LiteRT's prebuilt `.so` f
 One copy-paste to get the SDK:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ImmortalBeggar/open-hardware-lab/main/termux_sdk/open_hw_lab.py -o ~/ohl.py && python3 ~/ohl.py up
+curl -fsSL https://raw.githubusercontent.com/ImmortalBeggar/ptilo/main/termux_sdk/ptilo.py -o ~/ptilo.py && python3 ~/ptilo.py up
 ```
 
 Install the APK for your device, open it once (it writes the token and starts the service),
 then:
 
 ```sh
-python3 ~/ohl.py info
-python3 ~/ohl.py list                 # 50+ modules on a typical phone
-python3 ~/ohl.py defaults             # tier-aware safe loadout (power + accel/mag/baro)
-python3 ~/ohl.py about                # version, transport, module count, license
-python3 ~/ohl.py enable 0x20          # accelerometer (id from `list`)
-python3 ~/ohl.py snapshot 0x20
-python3 ~/ohl.py snapshot-all
-python3 ~/ohl.py watch 0x20 0.5       # poll values every 0.5 s
-python3 ~/ohl.py stream 0x20 100      # real push stream at 100 Hz (Ctrl-C to stop)
-python3 ~/ohl.py logs 40
-python3 ~/ohl.py panic
+python3 ~/ptilo.py info
+python3 ~/ptilo.py list                 # 50+ modules on a typical phone
+python3 ~/ptilo.py defaults             # tier-aware safe loadout (power + accel/mag/baro)
+python3 ~/ptilo.py about                # version, transport, module count, license
+python3 ~/ptilo.py enable 0x20          # accelerometer (id from `list`)
+python3 ~/ptilo.py snapshot 0x20
+python3 ~/ptilo.py snapshot-all
+python3 ~/ptilo.py watch 0x20 0.5       # poll values every 0.5 s
+python3 ~/ptilo.py stream 0x20 100      # real push stream at 100 Hz (Ctrl-C to stop)
+python3 ~/ptilo.py logs 40
+python3 ~/ptilo.py panic
+```
+
+### In-app extras (drawer menu)
+
+The app is still a thin XML/Views UI, but the drawer now carries the cloud and comfort controls:
+
+- **View profile** — `novice`, `curious scholar`, `expert / coding tinkerer`, `researcher / unconventional`.
+  Novice keeps the UI to Device + Modules; higher profiles reveal Compute, Lab and Logs. Stored across restarts.
+- **Google Drive** — `LINK GOOGLE DRIVE` opens browser sign-in (PKCE, loopback redirect) with a
+  Desktop/installed-app OAuth client ID, or accepts a pasted token. `UPLOAD LAST LOGS` pushes the
+  daemon log; `UPLOAD FILE OR SCRIPT` picks any file/experiment bundle. Scope is `drive.file`.
+- **Cloud shell** — store host/user/port/key, then `OPEN IN TERMUX` hands the `ssh` command to
+  Termux (needs `allow-external-apps`); otherwise it is copied to the clipboard. No SSH stack is bundled.
+- **Theme** — dark (default) / light / follow system, applied before the first frame.
+- **Beta updates** — in-app GitHub Releases checks; installs are always handed to the Android
+  installer, never silent.
+
+Upload a file from a shell too (same Drive token):
+
+```sh
+export PTILO_DRIVE_TOKEN=ya29....        # or save it to ~/ptilo_drive_token.txt
+python3 ~/ptilo.py push run.ptiloexp     # name defaults to the file name
 ```
 
 ### Compute from the shell
 
 ```sh
-python3 ~/ohl.py gpu 1024 256                     # GPU GFLOPS
-python3 ~/ohl.py shader 512 512 "void main(){vec2 p=vUv;gl_FragColor=vec4(p,0.0,1.0);}"
-python3 ~/ohl.py shadersave 1024 1024 /sdcard/Download/mandel.png \
+python3 ~/ptilo.py gpu 1024 256                     # GPU GFLOPS
+python3 ~/ptilo.py shader 512 512 "void main(){vec2 p=vUv;gl_FragColor=vec4(p,0.0,1.0);}"
+python3 ~/ptilo.py shadersave 1024 1024 /sdcard/Download/mandel.png \
   "void main(){vec2 c=mix(vec2(-2.0,-1.2),vec2(0.8,1.2),vUv);vec2 z=vec2(0.0);int i=0;for(int n=0;n<200;n++){z=vec2(z.x*z.x-z.y*z.y,2.0*z.x*z.y)+c;if(dot(z,z)>4.0)break;i++;}gl_FragColor=vec4(vec3(float(i)/200.0),1.0);}"
-python3 ~/ohl.py audio rms 500
-python3 ~/ohl.py audio fft 500
-python3 ~/ohl.py audio chirp 18000 22000 700      # ultrasonic sweep
-python3 ~/ohl.py delegate gpu                     # or nnapi / cpu / auto
-python3 ~/ohl.py models
-python3 ~/ohl.py infer add.tflite 1,2,3,4
-python3 ~/ohl.py inferbench add.tflite 20
+python3 ~/ptilo.py audio rms 500
+python3 ~/ptilo.py audio fft 500
+python3 ~/ptilo.py audio chirp 18000 22000 700      # ultrasonic sweep
+python3 ~/ptilo.py delegate gpu                     # or nnapi / cpu / auto
+python3 ~/ptilo.py models
+python3 ~/ptilo.py infer add.tflite 1,2,3,4
+python3 ~/ptilo.py inferbench add.tflite 20
 ```
 
 ### Hardware from the shell
 
 ```sh
-python3 ~/ohl.py hardware                          # probe every I/O module at once
-python3 ~/ohl.py gnss                              # GPS fix + satellites
-python3 ~/ohl.py nmea 40                           # last 40 raw NMEA sentences
-python3 ~/ohl.py nmeasave                          # save NMEA buffer -> .nmea file
-python3 ~/ohl.py cam luma 0 5                      # camera luminance + motion
-python3 ~/ohl.py ble scan 2000                     # nearby BLE devices
-python3 ~/ohl.py wifi scan 2000                    # nearby access points
-python3 ~/ohl.py usb                               # OTG devices + endpoints
-python3 ~/ohl.py usb permission 0                  # system USB access dialog
-python3 ~/ohl.py usb open 0                        # claim interface, find bulk endpoints
-python3 ~/ohl.py usb write text "AT+VERSION?\r"   # bulk OUT
-python3 ~/ohl.py usb read 128 1000                 # bulk IN -> hex + ascii
-python3 ~/ohl.py nfc
-python3 ~/ohl.py vibrate 200 220
-python3 ~/ohl.py vibrate pattern 0,120,80,120
-python3 ~/ohl.py say hello from the lab
-python3 ~/ohl.py stt listen 8000 en-US             # one utterance -> text + confidence
-python3 ~/ohl.py stt info                          # engine, permission, last result
-python3 ~/ohl.py display                           # panel matrix (refresh/modes/HDR)
-python3 ~/ohl.py display modes                     # every Display.Mode
-python3 ~/ohl.py display hdr                       # HDR types + luminance bounds
-python3 ~/ohl.py rate 0x20 50                      # set a sensor to 50 Hz (0 = default)
+python3 ~/ptilo.py hardware                          # probe every I/O module at once
+python3 ~/ptilo.py gnss                              # GPS fix + satellites
+python3 ~/ptilo.py nmea 40                           # last 40 raw NMEA sentences
+python3 ~/ptilo.py nmeasave                          # save NMEA buffer -> .nmea file
+python3 ~/ptilo.py cam luma 0 5                      # camera luminance + motion
+python3 ~/ptilo.py ble scan 2000                     # nearby BLE devices
+python3 ~/ptilo.py wifi scan 2000                    # nearby access points
+python3 ~/ptilo.py usb                               # OTG devices + endpoints
+python3 ~/ptilo.py usb permission 0                  # system USB access dialog
+python3 ~/ptilo.py usb open 0                        # claim interface, find bulk endpoints
+python3 ~/ptilo.py usb write text "AT+VERSION?\r"   # bulk OUT
+python3 ~/ptilo.py usb read 128 1000                 # bulk IN -> hex + ascii
+python3 ~/ptilo.py nfc
+python3 ~/ptilo.py vibrate 200 220
+python3 ~/ptilo.py vibrate pattern 0,120,80,120
+python3 ~/ptilo.py say hello from the lab
+python3 ~/ptilo.py stt listen 8000 en-US             # one utterance -> text + confidence
+python3 ~/ptilo.py stt info                          # engine, permission, last result
+python3 ~/ptilo.py display                           # panel matrix (refresh/modes/HDR)
+python3 ~/ptilo.py display modes                     # every Display.Mode
+python3 ~/ptilo.py display hdr                       # HDR types + luminance bounds
+python3 ~/ptilo.py rate 0x20 50                      # set a sensor to 50 Hz (0 = default)
 ```
 
 ### Files: capture on the device, pull to the shell
@@ -167,10 +191,10 @@ The daemon writes outputs into its own app storage and hands them back over the 
 so no shared-storage permission is needed on any Android version.
 
 ```sh
-python3 ~/ohl.py shot                     # camera JPEG -> prints device path
-python3 ~/ohl.py record 3000              # 3 s microphone WAV -> prints device path
-python3 ~/ohl.py outls                    # list produced files (name, size, path)
-python3 ~/ohl.py pull /path/from/shot.jpg ~/shot.jpg
+python3 ~/ptilo.py shot                     # camera JPEG -> prints device path
+python3 ~/ptilo.py record 3000              # 3 s microphone WAV -> prints device path
+python3 ~/ptilo.py outls                    # list produced files (name, size, path)
+python3 ~/ptilo.py pull /path/from/shot.jpg ~/shot.jpg
 ```
 
 `pull` reads the file in chunks (256 KB max per frame) and is restricted to the app's own
@@ -184,9 +208,9 @@ and `uniform vec2 uRes` if you omit them. Output is read back as RGBA and can be
 `alarm` watches any module stream and fires on a threshold edge:
 
 ```sh
-python3 ~/ohl.py alarm 0x20 --above 4 --axis 0 --hz 20 --seconds 10 --vibrate
-python3 ~/ohl.py alarm 0x0C --below 5 --say "GPS signal lost" --seconds 60
-python3 ~/ohl.py alarm sensor_t1_icm456xy_acc_32 --above 30 --csv ~/impact.csv
+python3 ~/ptilo.py alarm 0x20 --above 4 --axis 0 --hz 20 --seconds 10 --vibrate
+python3 ~/ptilo.py alarm 0x0C --below 5 --say "GPS signal lost" --seconds 60
+python3 ~/ptilo.py alarm sensor_t1_icm456xy_acc_32 --above 30 --csv ~/impact.csv
 ```
 
 - `--above X` / `--below Y`, `--axis N`, `--hz N`, `--seconds S` (0 = until Ctrl-C)
@@ -202,8 +226,8 @@ no rebuild, no new permissions.
 the socket thread). `listen` returns text, confidence, alternatives and partials:
 
 ```sh
-python3 ~/ohl.py stt listen 8000 en-US
-python3 ~/ohl.py stt stop
+python3 ~/ptilo.py stt listen 8000 en-US
+python3 ~/ptilo.py stt stop
 ```
 
 It needs `RECORD_AUDIO`, which the foreground service already declares as `microphone`.
@@ -212,10 +236,10 @@ If no recognizer engine is installed, `stt info` reports `available:false`.
 `0x17` reports the panel matrix without changing it (mode changes need an activity window):
 
 ```sh
-python3 ~/ohl.py display            # width/height/density/refresh/rotation/state + modes/HDR
-python3 ~/ohl.py display modes      # modeId, resolution, refresh, alternative rates
-python3 ~/ohl.py display hdr        # hdr10 / hlg / dolby_vision + luminance bounds
-python3 ~/ohl.py display brightness # current 0-255 level + fraction
+python3 ~/ptilo.py display            # width/height/density/refresh/rotation/state + modes/HDR
+python3 ~/ptilo.py display modes      # modeId, resolution, refresh, alternative rates
+python3 ~/ptilo.py display hdr        # hdr10 / hlg / dolby_vision + luminance bounds
+python3 ~/ptilo.py display brightness # current 0-255 level + fraction
 ```
 
 ### LAB tab (in-app recorder)
@@ -225,7 +249,7 @@ The **LAB** tab records an experiment without a shell:
 - set duration (seconds) and rate (Hz), tap **START RECORDING**
 - a live sparkline plots the selected enabled module (◀ ▶ to change)
 - the bundle lands in the daemon output dir as `lab-<stamp>/`
-- list and pull it from Termux: `ohl.py outls` then `ohl.py pull <path>`
+- list and pull it from Termux: `ptilo.py outls` then `ptilo.py pull <path>`
 
 Same bundle format as the shell `experiment` command: `sensors.csv`,
 `hardware_manifest.json`, `daemon.log`, `CITATION.bib`, `README.md`.
@@ -235,24 +259,24 @@ Same bundle format as the shell `experiment` command: `sensors.csv`,
 On API 24+ the GNSS module now subscribes to `GnssMeasurementsEvent`:
 
 ```sh
-python3 ~/ohl.py gnss status     # includes clockBiasNanos / clockDriftNanosPerSecond
-python3 ~/ohl.py gnss raw 3      # last 3 epochs: receiver clock + per-satellite data
-python3 ~/ohl.py gnss rawsave    # write gnss-raw-<stamp>.json for offline work
+python3 ~/ptilo.py gnss status     # includes clockBiasNanos / clockDriftNanosPerSecond
+python3 ~/ptilo.py gnss raw 3      # last 3 epochs: receiver clock + per-satellite data
+python3 ~/ptilo.py gnss rawsave    # write gnss-raw-<stamp>.json for offline work
 ```
 
 Each satellite row carries `pseudorangeRateMps`, `receivedSvTimeNanos`,
 `cn0DbHz`, `multipath`, and (API 26+) `carrierFrequencyHz`. Needs open sky and
 GPS on; indoors you will see `rawSupported: true` with zero epochs.
 
-### Hot-loadable `.ohlexp` scripts (no APK changes)
+### Hot-loadable `.ptiloexp` scripts (no APK changes)
 
-A `.ohlexp` file is plain JSON that orchestrates the running modules — no rebuild,
+A `.ptiloexp` file is plain JSON that orchestrates the running modules — no rebuild,
 no reinstall. Scaffold one, edit it, run it:
 
 ```sh
-python3 ~/ohl.py new drop-test            # -> ~/ohl-scripts/drop-test.ohlexp
-python3 ~/ohl.py scripts                  # list your scripts
-python3 ~/ohl.py run ~/ohl-scripts/drop-test.ohlexp
+python3 ~/ptilo.py new drop-test            # -> ~/ohl-scripts/drop-test.ptiloexp
+python3 ~/ptilo.py scripts                  # list your scripts
+python3 ~/ptilo.py run ~/ohl-scripts/drop-test.ptiloexp
 ```
 
 Module refs accept `"0x20"`, `32`, or a module key such as
@@ -288,9 +312,9 @@ Each run writes `~/ohl-experiments/<name>-<stamp>/` with the data CSVs,
 The SDK can turn the running daemon into a reproducible experiment recorder:
 
 ```sh
-python3 ~/ohl.py manifest ~/hardware_manifest.json   # device + modules snapshot
-python3 ~/ohl.py logcsv 0x20 10 50 ~/accel.csv       # 10 s of accel at 50 Hz -> CSV
-python3 ~/ohl.py experiment drop-test 20 25          # 20 s, 25 Hz, all enabled modules
+python3 ~/ptilo.py manifest ~/hardware_manifest.json   # device + modules snapshot
+python3 ~/ptilo.py logcsv 0x20 10 50 ~/accel.csv       # 10 s of accel at 50 Hz -> CSV
+python3 ~/ptilo.py experiment drop-test 20 25          # 20 s, 25 Hz, all enabled modules
 ```
 
 `experiment` creates `~/ohl-experiments/<name>-<timestamp>/` containing:
@@ -306,7 +330,7 @@ existing hardware modules without touching the APK.
 ### Models
 
 Drop `.tflite` files into the app's `models/` directory (the path is printed by
-`ohl.py models`), then `infer` / `inferbench` them. A small `add.tflite` is bundled as a smoke
+`ptilo.py models`), then `infer` / `inferbench` them. A small `add.tflite` is bundled as a smoke
 test. On Android, NNAPI and the GPU delegate are only usable for models **the app itself
 loads** — that is why the model directory exists instead of accepting arbitrary code from the
 shell.
@@ -334,13 +358,13 @@ transport and license. The full MIT text is available in-app (`View MIT license`
 license`), in `LICENSE`, and from the shell:
 
 ```sh
-python3 ~/ohl.py about
+python3 ~/ptilo.py about
 ```
 
 **Author:** Gorky Abrol (ImmortalBeggar) and friends — issues and pull requests welcome.
 Telegram: [Fellow cultivators chat group](https://t.me/Fellow_cultivators_chat_group)
 
-Software is **MIT** licensed. Public observatory datasets produced with OHL are intended to
+Software is **MIT** licensed. Public observatory datasets produced with Ptilo are intended to
 be shared under **CC BY-SA 4.0**, per the blueprint.
 
 ## Tests

@@ -1,15 +1,17 @@
 <resources>
-    <color name="bg">#0B0F14</color>
-    <color name="bg_card">#141A22</color>
-    <color name="bg_card_2">#18202A</color>
-    <color name="line">#263241</color>
-    <color name="text">#E6EDF3</color>
-    <color name="text_dim">#9AA7B4</color>
-    <color name="accent">#4CC9F0</color>
-    <color name="accent_dim">#1E3A4A</color>
-    <color name="ok">#3DDC97</color>
-    <color name="warn">#F4C95D</color>
-    <color name="danger">#FF5D6C</color>
-    <color name="danger_dim">#3A161A</color>
-    <color name="chip">#1C2632</color>
+    <!-- Light "day" palette (dark lives in values-night and is the default) -->
+    <color name="bg">#F4F6F9</color>
+    <color name="bg_card">#FFFFFF</color>
+    <color name="bg_card_2">#EDF1F5</color>
+    <color name="line">#D5DCE4</color>
+    <color name="text">#101820</color>
+    <color name="text_dim">#5B6774</color>
+    <color name="accent">#0B7FA6</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="accent_dim">#CFE9F2</color>
+    <color name="ok">#12855B</color>
+    <color name="warn">#8A5F00</color>
+    <color name="danger">#C0293A</color>
+    <color name="danger_dim">#FBE3E6</color>
+    <color name="chip">#E8EDF2</color>
 </resources>

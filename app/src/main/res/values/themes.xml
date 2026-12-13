@@ -2,7 +2,7 @@
     <style name="Theme.OpenHardwareLab" parent="Theme.MaterialComponents.NoActionBar">
         <item name="colorPrimary">@color/accent</item>
         <item name="colorPrimaryVariant">@color/accent_dim</item>
-        <item name="colorOnPrimary">#001018</item>
+        <item name="colorOnPrimary">@color/on_accent</item>
         <item name="colorSecondary">@color/ok</item>
         <item name="colorOnSecondary">#001018</item>
         <item name="colorError">@color/danger</item>
@@ -13,5 +13,22 @@
         <item name="android:textColorPrimary">@color/text</item>
         <item name="android:windowLightStatusBar" tools:targetApi="m">false</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
+    </style>
+
+    <!-- Light / "day" variant, chosen at runtime by ThemeMode. -->
+    <style name="Theme.OpenHardwareLab.Day" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorPrimaryVariant">@color/accent_dim</item>
+        <item name="colorOnPrimary">@color/on_accent</item>
+        <item name="colorSecondary">@color/ok</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="colorError">@color/danger</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="android:textColorPrimary">@color/text</item>
+        <item name="android:windowLightStatusBar" tools:targetApi="m">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">true</item>
     </style>
 </resources>

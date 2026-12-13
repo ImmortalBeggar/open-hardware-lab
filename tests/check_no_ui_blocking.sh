@@ -111,7 +111,7 @@ GNSS="$ROOT/app/src/main/java/com/openhwlab/modules/RadioModules.kt"
 LAB="$ROOT/app/src/main/java/com/openhwlab/core/LabRecorder.kt"
 SPARK="$ROOT/app/src/main/java/com/openhwlab/ui/SparklineView.kt"
 LAYOUT="$ROOT/app/src/main/res/layout/activity_main.xml"
-SDK="$ROOT/termux_sdk/open_hw_lab.py"
+SDK="$ROOT/termux_sdk/ptilo.py"
 
 # Raw GNSS clock/pseudorange support must stay present.
 if grep -q "GnssMeasurementsEvent" "$GNSS" && grep -q 'rawsave' "$GNSS"; then
@@ -135,7 +135,7 @@ else
   fail=1
 fi
 
-# Hot-loadable .ohlexp scripts (zero-rebuild extensibility).
+# Hot-loadable .ptiloexp scripts (zero-rebuild extensibility).
 if grep -q "def cmd_run" "$SDK" && grep -q "OHLEXP_TEMPLATE" "$SDK" && grep -q 'cmd == "run"' "$SDK"; then
   echo "ok   sdk-ohlexp-runner"
 else
@@ -409,6 +409,47 @@ if grep -q "aboutGithub" "$LAY" && grep -q "openUrl" "$UI" \
   echo "ok   about-links-clickable"
 else
   echo "FAIL about-links-clickable"
+  fail=1
+fi
+
+# --- next-phase features -----------------------------------------------------
+# Optional day/night theme; dark stays the default and no mascot/images touched.
+if grep -q "class PtiloApp" "$ROOT/app/src/main/java/com/openhwlab/PtiloApp.kt"    && grep -q "ThemeMode.apply" "$ROOT/app/src/main/java/com/openhwlab/PtiloApp.kt"    && [ -f "$ROOT/app/src/main/res/values-night/colors.xml" ]    && grep -q "Theme_OpenHardwareLab_Day" "$UI"; then
+  echo "ok   theme-optional-daynight"
+else
+  echo "FAIL theme-optional-daynight"
+  fail=1
+fi
+
+# Drive upload wizard can take an arbitrary file/script, not just the live logs.
+if [ -f "$ROOT/app/src/main/java/com/openhwlab/core/CloudDrive.kt" ]    && grep -q "btnDriveUploadFile" "$LAY"    && grep -q "ActivityResultContracts.OpenDocument" "$UI"    && grep -q "queryDisplayName" "$UI"; then
+  echo "ok   drive-upload-wizard"
+else
+  echo "FAIL drive-upload-wizard"
+  fail=1
+fi
+
+# Cloud shell can hand the ssh command to Termux without bundling an SSH stack.
+if grep -q "com.termux.permission.RUN_COMMAND" "$MAN"    && grep -q "com.termux.RUN_COMMAND" "$UI"    && grep -q "fun sshArgs" "$ROOT/app/src/main/java/com/openhwlab/core/CloudShell.kt"; then
+  echo "ok   cloud-shell-termux"
+else
+  echo "FAIL cloud-shell-termux"
+  fail=1
+fi
+
+# View profiles exist and hide panels rather than deleting features.
+if [ -f "$ROOT/app/src/main/java/com/openhwlab/core/ViewProfile.kt" ]    && grep -q "btnProfileNext" "$LAY"    && grep -q "ViewProfile.showLogs" "$UI"; then
+  echo "ok   view-profiles"
+else
+  echo "FAIL view-profiles"
+  fail=1
+fi
+
+# SDK can push files to Drive from a shell.
+if grep -q "elif cmd == \"push\"" "$ROOT/termux_sdk/ptilo.py"    && grep -q "PTILO_DRIVE_TOKEN" "$ROOT/termux_sdk/ptilo.py"; then
+  echo "ok   sdk-drive-push"
+else
+  echo "FAIL sdk-drive-push"
   fail=1
 fi
 

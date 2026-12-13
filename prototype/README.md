@@ -15,7 +15,7 @@ protocol directly. `bridge.py` sits in between:
 Chrome ──HTTP + WebSocket──▶ bridge.py ──OHWL v2 / TCP──▶ daemon (127.0.0.1:47820)
 ```
 
-It imports the official SDK (`termux_sdk/open_hw_lab.py`), so protocol details live in
+It imports the official SDK (`termux_sdk/ptilo.py`), so protocol details live in
 exactly one place. Standard library only — nothing to install.
 
 ## Run it

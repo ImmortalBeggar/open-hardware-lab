@@ -11,17 +11,17 @@ echo "== Open Hardware Lab setup =="
 
 # 1) locate SDK next to this script (or in Downloads)
 SDK_SRC=""
-for p in "$(dirname "$0")/open_hw_lab.py" "$(dirname "$0")/termux_sdk/open_hw_lab.py" \
-         /sdcard/Download/ohl.py /storage/emulated/0/Download/ohl.py
+for p in "$(dirname "$0")/ptilo.py" "$(dirname "$0")/termux_sdk/ptilo.py" \
+         /sdcard/Download/ptilo.py /storage/emulated/0/Download/ptilo.py
 do
   [ -f "$p" ] && SDK_SRC="$p" && break
 done
 if [ -n "$SDK_SRC" ]; then
-  cp "$SDK_SRC" "$HOME_DIR/ohl.py"
-  chmod +x "$HOME_DIR/ohl.py"
-  echo "sdk  -> $HOME_DIR/ohl.py"
+  cp "$SDK_SRC" "$HOME_DIR/ptilo.py"
+  chmod +x "$HOME_DIR/ptilo.py"
+  echo "sdk  -> $HOME_DIR/ptilo.py"
 else
-  echo "sdk  !! ohl.py not found next to install.sh"
+  echo "sdk  !! ptilo.py not found next to install.sh"
 fi
 
 # 2) find the APK matching this device's ABI
@@ -57,6 +57,6 @@ cat <<TIP
 Next:
   1. Install the APK, then OPEN the app once (it publishes the access token).
   2. Tap "START SERVICE".
-  3. Run:  python3 ~/ohl.py up
-     then: python3 ~/ohl.py list
+  3. Run:  python3 ~/ptilo.py up
+     then: python3 ~/ptilo.py list
 TIP

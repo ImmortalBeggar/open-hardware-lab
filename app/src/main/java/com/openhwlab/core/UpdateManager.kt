@@ -37,7 +37,7 @@ object UpdateManager {
     private const val KEY_LAST_SEEN = "update_last_seen"
 
     private const val OWNER = "ImmortalBeggar"
-    private const val REPO = "open-hardware-lab"
+    private const val REPO = "ptilo"
     private const val API = "https://api.github.com/repos/$OWNER/$REPO/releases?per_page=20"
     private const val ALLOWED_HOSTS = "github.com|objects.githubusercontent.com|githubusercontent.com"
 

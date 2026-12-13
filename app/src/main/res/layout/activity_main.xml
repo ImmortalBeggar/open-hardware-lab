@@ -151,6 +151,122 @@
                 android:text="XChat: xchat.com"
                 android:textColor="@color/text"
                 android:textSize="12sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:letterSpacing="0.08"
+                android:text="VIEW PROFILE"
+                android:textColor="@color/accent"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/drawerProfile"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="profile: novice"
+                android:textColor="@color/text"
+                android:textSize="12sp" />
+            <Button
+                android:id="@+id/btnProfileNext"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="CHANGE PROFILE" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:letterSpacing="0.08"
+                android:text="CLOUD DRIVE"
+                android:textColor="@color/accent"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/drawerDriveStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="not linked"
+                android:textColor="@color/text_dim"
+                android:textSize="11sp" />
+            <Button
+                android:id="@+id/btnDriveLink"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="LINK GOOGLE DRIVE" />
+            <Button
+                android:id="@+id/btnDriveUpload"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="UPLOAD LAST LOGS" />
+            <Button
+                android:id="@+id/btnDriveUploadFile"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="UPLOAD FILE OR SCRIPT" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:letterSpacing="0.08"
+                android:text="CLOUD SHELL"
+                android:textColor="@color/accent"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/drawerCloudShell"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="not configured"
+                android:textColor="@color/text_dim"
+                android:textSize="11sp" />
+            <Button
+                android:id="@+id/btnCloudShell"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="CONFIGURE SSH" />
+            <Button
+                android:id="@+id/btnCloudShellRun"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="OPEN IN TERMUX" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:letterSpacing="0.08"
+                android:text="THEME"
+                android:textColor="@color/accent"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/drawerTheme"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="dark"
+                android:textColor="@color/text_dim"
+                android:textSize="11sp" />
+            <Button
+                android:id="@+id/btnThemeNext"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="CHANGE THEME" />
         </LinearLayout>
     </FrameLayout>
 
@@ -673,7 +789,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="github.com/ImmortalBeggar/open-hardware-lab"
+                    android:text="github.com/ImmortalBeggar/ptilo"
                     android:textColor="@color/accent"
                     android:textSize="11sp"
                     android:clickable="true"
@@ -695,7 +811,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="product page: immortalbeggar.github.io/open-hardware-lab"
+                    android:text="product page: immortalbeggar.github.io/ptilo"
                     android:textColor="@color/accent"
                     android:textSize="11sp"
                     android:clickable="true"

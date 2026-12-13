@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-Open Hardware Lab (OHL) - Termux / shell SDK.  Zero dependencies.
+Ptilo — Open Hardware Lab (OHL) - Termux / shell SDK.  Zero dependencies.
 
 Transport: TCP 127.0.0.1:47820 (loopback only) + shared token.
 The daemon writes the token to Downloads/ohl_token.txt; this client finds it automatically.
+Wire protocol stays OHWL v2 for backward compatibility.
 
 Quick start (one copy-paste):
-    curl -fsSL <url>/ohl.py -o ~/ohl.py && python3 ~/ohl.py up
+    curl -fsSL https://raw.githubusercontent.com/ImmortalBeggar/ptilo/main/termux_sdk/ptilo.py -o ~/ptilo.py && python3 ~/ptilo.py up
 
 Commands:
     up                     start the app service if possible, then show info
@@ -16,12 +17,13 @@ Commands:
     access [status | mode ask|allow|deny | allow|deny <label> | clear [label]]
                             who may use the daemon, and when it must ask you first
     update [check|channel] [beta|stable]   beta update channel (install is app-only)
+    push <file> [name]      upload a file to Google Drive (needs PTILO_DRIVE_TOKEN)
     manifest [file]         write a hardware_manifest.json snapshot
     logcsv <id> <sec> [hz] [file]   stream one module to CSV
     experiment <name> [sec] [hz]    bundle manifest + CSV + logs + CITATION.bib
-    new <name> [path]               scaffold a hot-loadable .ohlexp script
-    run <file.ohlexp> [outdir]      execute a .ohlexp script into a bundle
-    scripts [dir]                   list .ohlexp scripts (~/ohl-scripts)
+    new <name> [path]               scaffold a hot-loadable .ptiloexp script
+    run <file.ptiloexp|.ohlexp> [outdir]  execute a script into a bundle
+    scripts [dir]                   list .ptiloexp/.ohlexp scripts (~/ohl-scripts)
     logs [n]
     enable|disable <id>     id accepts 0x20 or 32
     snapshot <id> | snapshot-all | watch <id> [sec]
@@ -76,6 +78,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import urllib.request
 import math
 import os
 import re
@@ -643,7 +646,7 @@ def cmd_experiment(ohl: OpenHardwareLab, args: List[str]) -> int:
     with open(os.path.join(root, "README.md"), "w") as f:
         f.write(
             f"# {name}\n\n"
-            f"Generated {manifest['generatedAt']} by ohl.py {SDK_VERSION}.\n\n"
+            f"Generated {manifest['generatedAt']} by ptilo.py {SDK_VERSION}.\n\n"
             f"- device: {manifest['device'].get('model') or manifest['device'].get('device') or 'unknown'}\n"
             f"- modules: {len(manifest['modules'])} total, {len(enabled)} enabled\n"
             f"- samples: {rows} rows over {secs:g}s at {hz:g} Hz\n"
@@ -658,9 +661,9 @@ def cmd_experiment(ohl: OpenHardwareLab, args: List[str]) -> int:
 
 
 # --------------------------------------------------------------------------- #
-# .ohlexp hot-loadable experiment scripts                                       #
+# .ptiloexp hot-loadable experiment scripts                                       #
 #                                                                               #
-# A .ohlexp file is plain JSON. It needs no APK rebuild: it orchestrates the    #
+# A .ptiloexp file is plain JSON. It needs no APK rebuild: it orchestrates the    #
 # modules that are already running. Module refs accept "0x20", 32, or a key.    #
 # --------------------------------------------------------------------------- #
 
@@ -743,7 +746,7 @@ OHLEXP_TEMPLATE: Dict[str, Any] = {
     "$schema": "ohlexp/1",
     "name": "my-experiment",
     "description": "Module refs accept 0x21, 33, or a module key. Edit steps, then: "
-                   "python3 ~/ohl.py run this-file.ohlexp",
+                   "python3 ~/ptilo.py run this-file.ptiloexp",
     "enable": ["0x20", "0x21"],
     "steps": [
         {"type": "settle", "seconds": 1},
@@ -761,7 +764,9 @@ def cmd_new(ohl: OpenHardwareLab, args: List[str]) -> int:
     if len(args) > 1:
         path = os.path.expanduser(args[1])
     else:
-        path = os.path.join(os.path.expanduser("~"), "ohl-scripts", f"{name}.ohlexp")
+        base = os.path.join(os.path.expanduser("~"), "ptilo-scripts")
+        os.makedirs(base, exist_ok=True)
+        path = os.path.join(base, f"{name}.ptiloexp")
     os.makedirs(os.path.dirname(os.path.abspath(path)) or ".", exist_ok=True)
     spec = dict(OHLEXP_TEMPLATE)
     spec["name"] = name
@@ -778,7 +783,7 @@ def cmd_scripts(ohl: OpenHardwareLab, args: List[str]) -> int:
     found = []
     if os.path.isdir(base):
         for entry in sorted(os.listdir(base)):
-            if entry.endswith(".ohlexp"):
+            if entry.endswith(".ptiloexp") or entry.endswith(".ohlexp"):
                 full = os.path.join(base, entry)
                 found.append({"name": entry, "path": os.path.abspath(full),
                               "bytes": os.path.getsize(full)})
@@ -788,13 +793,13 @@ def cmd_scripts(ohl: OpenHardwareLab, args: List[str]) -> int:
 
 def cmd_run(ohl: OpenHardwareLab, args: List[str]) -> int:
     if not args:
-        print("usage: run <file.ohlexp> [outdir]", file=sys.stderr)
+        print("usage: run <file.ptiloexp> [outdir]", file=sys.stderr)
         return 2
     path = os.path.expanduser(args[0])
     with open(path) as f:
         spec = json.load(f)
     if not isinstance(spec, dict):
-        print("error: .ohlexp must be a JSON object", file=sys.stderr)
+        print("error: .ptiloexp must be a JSON object", file=sys.stderr)
         return 2
     name = _safe_slug(spec.get("name") or os.path.splitext(os.path.basename(path))[0])
     stamp = _stamp()
@@ -924,7 +929,7 @@ def cmd_run(ohl: OpenHardwareLab, args: List[str]) -> int:
     with open(os.path.join(root, "README.md"), "w") as f:
         f.write(
             f"# {name}\n\n"
-            f"Run {summary['generatedAt']} by ohl.py {SDK_VERSION} from `{os.path.basename(path)}`.\n\n"
+            f"Run {summary['generatedAt']} by ptilo.py {SDK_VERSION} from `{os.path.basename(path)}`.\n\n"
             f"- steps: {len(steps)}\n"
             f"- commands: {len(command_results)}\n"
             f"- errors: {len(summary['errors'])}\n\n"
@@ -1105,7 +1110,7 @@ def main(argv: List[str]) -> int:
                 "license": "MIT",
                 "datasets": "CC BY-SA 4.0 (per blueprint)",
                 "licenseFile": "LICENSE",
-                "code": "github.com/ImmortalBeggar/open-hardware-lab",
+                "code": "github.com/ImmortalBeggar/ptilo",
                 "author": "Gorky Abrol (ImmortalBeggar) and friends",
                 "telegram": "https://t.me/Fellow_cultivators_chat_group",
                 "help": "in-app Help & info, or `ohl <command> -h`",
@@ -1117,6 +1122,31 @@ def main(argv: List[str]) -> int:
             out(ohl.access(" ".join(args).strip()))
         elif cmd == "update":
             out(ohl.update(" ".join(args).strip()))
+        elif cmd == "push":
+            if not args:
+                print("usage: push <file> [name]", file=sys.stderr); return 2
+            path = args[0]
+            name = args[1] if len(args) > 1 else os.path.basename(path)
+            tok = os.environ.get("PTILO_DRIVE_TOKEN") or os.environ.get("OHL_DRIVE_TOKEN")
+            if not tok:
+                tf = os.path.expanduser("~/ptilo_drive_token.txt")
+                if os.path.isfile(tf):
+                    tok = open(tf).read().strip()
+            if not tok:
+                print("No Drive token. Set PTILO_DRIVE_TOKEN or save it to ~/ptilo_drive_token.txt", file=sys.stderr); return 2
+            import uuid, mimetypes
+            boundary = "ptilo-" + uuid.uuid4().hex
+            meta = json.dumps({"name": name}).encode()
+            data = open(path, "rb").read()
+            mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
+            body = (b"--"+boundary.encode()+b"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+meta+b"\r\n--"+boundary.encode()+b"\r\nContent-Type: "+mime.encode()+b"\r\n\r\n"+data+b"\r\n--"+boundary.encode()+b"--\r\n")
+            req = urllib.request.Request("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink",
+                data=body, headers={"Authorization":"Bearer "+tok, "Content-Type":"multipart/related; boundary="+boundary})
+            try:
+                resp = urllib.request.urlopen(req, timeout=60).read().decode()
+                out(json.loads(resp))
+            except Exception as e:
+                print(f"push failed: {e}", file=sys.stderr); return 1
         elif cmd == "manifest":
             return cmd_manifest(ohl, args)
         elif cmd == "logcsv":
