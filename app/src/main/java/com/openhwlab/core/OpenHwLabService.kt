@@ -740,6 +740,18 @@ class OpenHwLabService : Service() {
                     if (!m.isTermuxExposed) return Protocol.ST_DENIED to ByteArray(0)
                     Protocol.ST_OK to m.execute(payload)
                 }
+                Protocol.OP_COMPUTE_OFFLOAD -> {
+                    // Peer asked us to run a module locally. Opt-in only.
+                    if (!MeshLabManager.allowRemoteCompute(applicationContext)) {
+                        return Protocol.ST_DENIED to "remote compute disabled".toByteArray()
+                    }
+                    if (payload.size < 2) return Protocol.ST_BAD_REQUEST to ByteArray(0)
+                    val modId = (payload[0].toInt() and 0xFF).toByte()
+                    val args = payload.copyOfRange(1, payload.size)
+                    val m = ModuleRegistry.get(modId) ?: return Protocol.ST_NOT_FOUND to ByteArray(0)
+                    if (!m.isEnabled) return Protocol.ST_NOT_ENABLED to ByteArray(0)
+                    Protocol.ST_OK to m.execute(args)
+                }
                 else -> Protocol.ST_BAD_REQUEST to "unknown op".toByteArray()
             }
         } catch (t: Throwable) {

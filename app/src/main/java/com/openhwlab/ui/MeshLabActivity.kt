@@ -11,6 +11,7 @@ import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
 import com.openhwlab.BuildConfig
 import com.openhwlab.R
 import com.openhwlab.core.ExternalLinks
@@ -89,6 +90,13 @@ class MeshLabActivity : AppCompatActivity() {
             b.meshManualHost.setText("")
             refreshPeers()
             toast("Added peer $spec")
+        }
+
+        // Remote-compute opt-in: off by default; peers can only offload to this device if on.
+        b.meshAllowRemoteCompute.isChecked = mesh.allowRemoteCompute(applicationContext)
+        b.meshAllowRemoteCompute.setOnCheckedChangeListener { _, checked ->
+            mesh.setAllowRemoteCompute(applicationContext, checked)
+            toast(if (checked) "Remote compute allowed" else "Remote compute disabled")
         }
 
         renderRooms()

@@ -1233,30 +1233,28 @@ class MainActivity : AppCompatActivity() {
      * dragged left (handled in bindDrawer) or the scrim tapped to close it.
      */
     private fun setupDrawerDrag() {
-        val edgeWidthDp = 48
         val thresholdDp = 24
         val density = resources.displayMetrics.density
-        val edgeWidthPx = edgeWidthDp * density
         val thresholdPx = thresholdDp * density
 
-        b.contentRoot.setOnTouchListener { _, event ->
+        b.drawerDragEdge.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     dragStartX = event.rawX
-                    false
+                    true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - dragStartX
-                    if (dragStartX <= edgeWidthPx && dx > thresholdPx) {
+                    if (dx > thresholdPx) {
                         toggleDrawer(true)
                     }
-                    false
+                    true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     dragStartX = 0f
-                    false
+                    true
                 }
-                else -> false
+                else -> true
             }
         }
     }

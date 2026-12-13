@@ -123,6 +123,15 @@
                     android:text="Broadcasts presence on the LAN, discovers other Ptilo instances, and tracks lab rooms. Peer compute is opt-in — nothing runs remotely unless you enable it."
                     android:textColor="@color/text_dim"
                     android:textSize="10sp" />
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/meshAllowRemoteCompute"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Allow remote compute (peers may ask this device to run modules)"
+                    android:textColor="@color/text"
+                    android:textSize="11sp" />
             </LinearLayout>
 
             <!-- Rooms -->

@@ -5,6 +5,16 @@
     android:background="@color/bg"
     android:fitsSystemWindows="true">
 
+    <!-- Invisible left-edge drag strip: drag right from here to open the drawer.
+         It sits at the very screen edge so nothing else can swallow its touches. -->
+    <View
+        android:id="@+id/drawerDragEdge"
+        android:layout_width="24dp"
+        android:layout_height="match_parent"
+        android:background="@android:color/transparent"
+        android:clickable="true"
+        android:focusable="true" />
+
     <!-- All the normal screen content. -->
     <LinearLayout
         android:id="@+id/contentRoot"

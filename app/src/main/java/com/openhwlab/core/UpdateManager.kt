@@ -49,14 +49,16 @@ object UpdateManager {
     data class Release(
         val tag: String,
         val versionName: String,
-        val version: List<Int>,
+        val version: List<Int>,            // base version, e.g. [0, 21, 0]
         val prerelease: Boolean,
+        val prereleaseSegments: List<Int>, // e.g. [2] for beta.2, [] for stable
         val notes: String,
         val assetName: String,
         val assetUrl: String,
         val assetSize: Long,
         val publishedAt: String
     ) {
+        /** True only when this release's base version is strictly newer than this app. */
         val isNewerThanThisApp: Boolean get() = compare(version, appVersion()) > 0
     }
 
@@ -84,14 +86,20 @@ object UpdateManager {
     private fun appVersion(): List<Int> = parse(appVersionName())
 
     /**
-     * "v0.17.0-beta.2" -> [0, 17, 0, 2], so successive betas compare correctly.
-     * Trailing non-numeric segments ("arm64") contribute nothing.
+     * "0.17.0" -> [0, 17, 0]. Trailing non-numeric segments contribute nothing.
+     * (The caller strips the "v" prefix and any "-beta.N" suffix before calling.)
      */
     private fun parse(v: String): List<Int> =
-        v.trim().removePrefix("v")
-            .split('.')
+        v.trim().split('.')
             .mapNotNull { seg -> seg.takeWhile(Char::isDigit).toIntOrNull() }
             .ifEmpty { listOf(0) }
+
+    /** "beta.2" -> [2]; "rc" -> [-1]; "" -> [-1]. A prerelease always ranks below stable. */
+    private fun parsePrerelease(pre: String): List<Int> =
+        if (pre.isBlank()) listOf(-1)
+        else pre.trim().split('.')
+            .mapNotNull { seg -> seg.takeWhile(Char::isDigit).toIntOrNull() }
+            .ifEmpty { listOf(-1) }
 
     private fun compare(a: List<Int>, b: List<Int>): Int {
         val n = maxOf(a.size, b.size)
@@ -134,11 +142,15 @@ object UpdateManager {
                 break
             }
             val chosen = asset ?: continue
+            val full = tag.removePrefix("v")
+            val base = full.substringBefore('-')
+            val preTail = full.substringAfter('-')
             found += Release(
                 tag = tag,
-                versionName = tag.removePrefix("v").substringBefore('-'),
-                version = parse(tag),
-                prerelease = pre,
+                versionName = base,
+                version = parse(base),
+                prerelease = preTail.isNotEmpty(),
+                prereleaseSegments = parsePrerelease(preTail),
                 notes = r.optString("body", ""),
                 assetName = chosen.optString("name", ""),
                 assetUrl = chosen.optString("browser_download_url", ""),

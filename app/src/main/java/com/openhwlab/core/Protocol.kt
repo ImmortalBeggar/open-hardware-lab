@@ -44,6 +44,12 @@ object Protocol {
     /** List the daemon's output directory: "name\tsize" per line. */
     const val OP_FILES: Byte = 0x0B
 
+    /**
+     * Mesh compute offload. Payload: modId(u8) + module payload bytes.
+     * Asks a capable mesh peer to run the module locally and return the OHWL response frame.
+     */
+    const val OP_COMPUTE_OFFLOAD: Byte = 0x44
+
     /** Start a push stream. Payload: rate_hz (u32 LE, 0 = module default). */
     const val OP_SUBSCRIBE: Byte = 0x0C
 
@@ -111,5 +117,23 @@ object Protocol {
 
     fun putLeLong(out: ByteArray, off: Int, v: Long) {
         for (i in 0 until 8) out[off + i] = ((v ushr (8 * i)) and 0xFF).toByte()
+    }
+
+    /**
+     * Build an OHWL v2 request frame: magic|ver|op|mod|flags|lenLE|payload.
+     */
+    fun buildRequestFrame(op: Byte, mod: Byte, flags: Byte, payload: ByteArray): ByteArray {
+        val out = ByteArray(HEADER_REQ + payload.size)
+        out[0] = 'O'.code.toByte()
+        out[1] = 'H'.code.toByte()
+        out[2] = 'W'.code.toByte()
+        out[3] = 'L'.code.toByte()
+        out[4] = VERSION
+        out[5] = op
+        out[6] = mod
+        out[7] = flags
+        putLeInt(out, 8, payload.size)
+        payload.copyInto(out, 12)
+        return out
     }
 }

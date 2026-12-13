@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import kotlin.random.Random
 import com.openhwlab.BuildConfig
+import com.openhwlab.core.Protocol
 
 /**
  * Mesh Labs foundation.
@@ -42,6 +43,8 @@ object MeshLabManager {
     private const val OHWL_PORT = 47820
     private const val BEACON_INTERVAL_MS = 5000L
     private const val PEER_STALE_MS = 30000L
+    private const val PREFS = "ohl_prefs"
+    private const val KEY_ALLOW_REMOTE_COMPUTE = "mesh_allow_remote_compute"
 
     /** This device's stable mesh id (16 hex chars), regenerated on app data clear. */
     val deviceId: String by lazy {
@@ -90,6 +93,40 @@ object MeshLabManager {
         rooms[roomId]?.members?.remove(deviceId)
         if (rooms[roomId]?.members?.isEmpty() == true) rooms.remove(roomId)
         OhlLog.i(TAG, "left room $roomId")
+    }
+
+    /** Opt-in: may this device run jobs offloaded by mesh peers? Default off. */
+    fun allowRemoteCompute(ctx: Context): Boolean =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_ALLOW_REMOTE_COMPUTE, false)
+
+    fun setAllowRemoteCompute(ctx: Context, on: Boolean) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_ALLOW_REMOTE_COMPUTE, on).apply()
+        OhlLog.i(TAG, "allow remote compute = $on")
+    }
+
+    /** Best peer in a shared room that advertises [moduleId]. Sorted by freshness. */
+    fun findCapablePeer(moduleId: Int): Peer? = peers().firstOrNull { p ->
+        p.modules.contains(moduleId) && sharedRoom(p) != null
+    }
+
+    private fun sharedRoom(p: Peer): String? =
+        myRooms().firstOrNull { r -> p.rooms.contains(r) }
+
+    /**
+     * Ask [peer] to run module [modId] with [payload] over OHWL v2, and return the peer's
+     * raw response frame. The peer must be running Ptilo with the OpenHwLabService.
+     * Returns an empty byte array on any failure.
+     */
+    fun computeOffload(peer: Peer, modId: Int, payload: ByteArray): ByteArray {
+        val frame = Protocol.buildRequestFrame(Protocol.OP_EXEC, modId.toInt().toByte(), 0x00, payload)
+        return try {
+            sendOhwl(peer, frame)
+        } catch (e: Exception) {
+            OhlLog.i(TAG, "offload to ${peer.deviceId} failed: ${e.message}")
+            ByteArray(0)
+        }
     }
 
     /** Add a peer manually (host:port) when discovery can't reach it. */
