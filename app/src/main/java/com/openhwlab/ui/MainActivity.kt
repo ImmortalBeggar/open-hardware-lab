@@ -743,6 +743,10 @@ class MainActivity : AppCompatActivity() {
             toggleDrawer(false)
             startActivity(Intent(this, AiAssistantActivity::class.java))
         }
+        b.btnMeshLab.setOnClickListener {
+            toggleDrawer(false)
+            startActivity(Intent(this, MeshLabActivity::class.java))
+        }
         renderAccelStatus()
         b.drawerVersion.text = "Ptilo v${BuildConfig.VERSION_NAME} • MIT • OHWL v2"
     }
@@ -963,6 +967,11 @@ class MainActivity : AppCompatActivity() {
             runCatching { dlg.dismiss() }
             toggleDrawer(false)
             startActivity(Intent(this, AiAssistantActivity::class.java))
+        }
+        action("MESH LABS / DISTRIBUTED COMPUTE") {
+            runCatching { dlg.dismiss() }
+            toggleDrawer(false)
+            startActivity(Intent(this, MeshLabActivity::class.java))
         }
         action("OPEN LOGS") {
             runCatching { dlg.dismiss() }

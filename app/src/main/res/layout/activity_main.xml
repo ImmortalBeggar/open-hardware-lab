@@ -1667,6 +1667,21 @@
                 android:layout_marginTop="4dp"
                 android:text="AI ASSISTANT / OPEN CODE" />
 
+            <TextView
+                android:id="@+id/drawerMeshStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="peer-to-peer lab rooms over LAN"
+                android:textColor="@color/text_dim"
+                android:textSize="11sp" />
+            <Button
+                android:id="@+id/btnMeshLab"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="MESH LABS / DISTRIBUTED COMPUTE" />
+
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
