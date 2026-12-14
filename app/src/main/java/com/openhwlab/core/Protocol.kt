@@ -86,6 +86,14 @@ object Protocol {
      */
     const val OP_DOCTOR: Byte = 0x7E
 
+    /**
+     * Relay forward (0x45). Used by the mesh online relay: a peer asks a relay to
+     * forward an OHWL v2 frame to a target peer that is behind NAT. Payload is a
+     * complete OHWL v2 request frame (built by Protocol.buildRequestFrame). The
+     * relay unpacks, forwards to the target, and returns the target's response.
+     */
+    const val OP_RELAY_FORWARD: Byte = 0x45
+
     // Status
     const val ST_OK: Byte = 0x00
     const val ST_BAD_REQUEST: Byte = 0x01

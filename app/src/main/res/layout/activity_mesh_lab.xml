@@ -141,6 +141,15 @@
                     android:text="Prefer local only (no online relay)"
                     android:textColor="@color/text"
                     android:textSize="11sp" />
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/meshRelayMode"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Volunteer as mesh relay (help peers behind NAT)"
+                    android:textColor="@color/text"
+                    android:textSize="11sp" />
             </LinearLayout>
 
             <!-- Rooms -->

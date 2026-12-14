@@ -512,6 +512,7 @@ class OpenHwLabService : Service() {
             Protocol.OP_UPDATE -> "change the update channel: ${String(payload, Charsets.UTF_8).trim()}"
             Protocol.OP_ACCESS -> "change the access policy: ${String(payload, Charsets.UTF_8).trim()}"
             Protocol.OP_DOCTOR -> "run self-diagnostics (doctor)"
+            Protocol.OP_RELAY_FORWARD -> "relay OHWL frame to a mesh peer"
             else -> "run operation 0x%02X on $name".format(op)
         }
     }
@@ -758,6 +759,20 @@ class OpenHwLabService : Service() {
                     val m = ModuleRegistry.get(modId) ?: return Protocol.ST_NOT_FOUND to ByteArray(0)
                     if (!m.isEnabled) return Protocol.ST_NOT_ENABLED to ByteArray(0)
                     Protocol.ST_OK to m.execute(args)
+                }
+                Protocol.OP_RELAY_FORWARD -> {
+                    // Relay forward: payload = targetDeviceId + NUL + targetPayload.
+                    // Forward to target peer via OP_EXEC and return target's response.
+                    if (!MeshLabManager.allowRemoteCompute(applicationContext)) {
+                        return Protocol.ST_DENIED to "remote compute disabled".toByteArray()
+                    }
+                    val nulIdx = payload.indexOfFirst { it == 0.toByte() }
+                    if (nulIdx < 0) return Protocol.ST_BAD_REQUEST to ByteArray(0)
+                    val targetId = String(payload.copyOfRange(0, nulIdx), Charsets.UTF_8)
+                    val targetPayload = payload.copyOfRange(nulIdx + 1, payload.size)
+                    val modId = (payload[0].toInt() and 0xFF).toByte()
+                    val target = MeshLabManager.peers().firstOrNull { it.deviceId == targetId } ?: return Protocol.ST_NOT_FOUND to ByteArray(0)
+                    Protocol.ST_OK to MeshLabManager.computeOffload(target, modId.toInt(), targetPayload)
                 }
                 else -> Protocol.ST_BAD_REQUEST to "unknown op".toByteArray()
             }

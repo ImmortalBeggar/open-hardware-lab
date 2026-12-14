@@ -106,6 +106,13 @@ class MeshLabActivity : AppCompatActivity() {
             toast(if (checked) "Local-only mesh" else "Local + online relay")
         }
 
+        // Relay mode: volunteer as a relay for peers behind NAT.
+        b.meshRelayMode.isChecked = mesh.isRelayMode(applicationContext)
+        b.meshRelayMode.setOnCheckedChangeListener { _, checked ->
+            mesh.setRelayMode(applicationContext, checked)
+            toast(if (checked) "Relay mode on" else "Relay mode off")
+        }
+
         renderRooms()
         renderPeers()
     }

@@ -7,6 +7,7 @@ import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
 import java.security.MessageDigest
@@ -53,6 +54,8 @@ object MeshLabManager {
     private const val PREFS = "ohl_prefs"
     private const val KEY_ALLOW_REMOTE_COMPUTE = "mesh_allow_remote_compute"
     private const val KEY_PREFER_LOCAL_ONLY = "mesh_prefer_local_only"
+    private const val KEY_RELAY_MODE = "mesh_relay_mode"
+    private const val RELAY_PORT = 47822
 
     /** This device's stable mesh id (16 hex chars), regenerated on app data clear. */
     val deviceId: String by lazy {
@@ -70,13 +73,19 @@ object MeshLabManager {
     var deviceName: String = Build.MODEL.orEmpty()
         private set
 
+    /** Opt-in: volunteer as a relay for peers that can't reach each other directly. Default off. */
+    var isRelay: Boolean = false
+        private set
+
     private val peers = ConcurrentHashMap<String, Peer>()
     private val rooms = ConcurrentHashMap<String, LabRoom>()
     private var beaconSocket: DatagramSocket? = null
     private var listenSocket: DatagramSocket? = null
+    private var relayServerSocket: ServerSocket? = null
+    private var relayServerThread: Thread? = null
     private var multicastLock: WifiManager.MulticastLock? = null
     private var running = false
-    private val io = Executors.newFixedThreadPool(4, { r -> Thread(r, "meshlab-$r") })
+    private val io = Executors.newFixedThreadPool(6, { r -> Thread(r, "meshlab-$r") })
 
     /** Result cache: key = "${modId}:${payloadHash}" -> (result, ts). */
     private val resultCache = ConcurrentHashMap<String, CachedResult>()
@@ -116,6 +125,20 @@ object MeshLabManager {
         OhlLog.i(TAG, "prefer local only = $on")
     }
 
+    /** Opt-in: volunteer as a relay for peers that can't reach each other directly. Default off. */
+    fun isRelayMode(ctx: Context): Boolean =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_RELAY_MODE, false)
+
+    fun setRelayMode(ctx: Context, on: Boolean) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_RELAY_MODE, on).apply()
+        if (running) {
+            if (on) startRelayServer() else stopRelayServer()
+        }
+        OhlLog.i(TAG, "relay mode = $on")
+    }
+
     /** Called by the UI / shell to register this device in a room. */
     fun joinRoom(roomId: String, passphrase: String? = null) {
         val room = rooms.getOrPut(roomId) {
@@ -143,11 +166,25 @@ object MeshLabManager {
         return score
     }
 
-    /** Best capable peer in a shared room for [moduleId], scored. */
+    /** Best capable peer in a shared room for [moduleId], scored. Includes relay peers. */
     fun findCapablePeer(moduleId: Int): Peer? {
         val now = System.currentTimeMillis()
         val candidates = peers().filter { p ->
             p.modules.contains(moduleId) && sharedRoom(p) != null &&
+                now - p.lastSeen < PEER_STALE_MS
+        }
+        if (candidates.isEmpty()) return null
+        return candidates.maxByOrNull { peerScore(moduleId, it) }
+    }
+
+    /**
+     * Best capable peer reachable via relay for [moduleId]. A relay peer advertises
+     * `relay=true` in its beacon and can forward OHWL v2 frames for NAT'd peers.
+     */
+    fun findRelayPeer(moduleId: Int): Peer? {
+        val now = System.currentTimeMillis()
+        val candidates = peers().filter { p ->
+            p.modules.contains(moduleId) && p.isRelay && sharedRoom(p) != null &&
                 now - p.lastSeen < PEER_STALE_MS
         }
         if (candidates.isEmpty()) return null
@@ -204,12 +241,12 @@ object MeshLabManager {
             OhlLog.i(TAG, "offload cache hit for module $modId")
             return cached.result
         }
-        val peer = findCapablePeer(modId) ?: return ByteArray(0)
-        var result = computeOffload(peer, modId, payload)
+        val peer = findCapablePeer(modId)
+        var result = if (peer != null) computeOffload(peer, modId, payload) else ByteArray(0)
         var attempts = 1
         while (result.isEmpty() && attempts < MAX_OFFLOAD_RETRIES) {
             val alternate = peers().firstOrNull { p ->
-                p.deviceId != peer.deviceId &&
+                p.deviceId != peer?.deviceId &&
                     p.modules.contains(modId) &&
                     sharedRoom(p) != null
             } ?: break
@@ -217,10 +254,31 @@ object MeshLabManager {
             result = computeOffload(alternate, modId, payload)
             attempts++
         }
+        // Fall back to relay if direct peers are unreachable and local-only is off.
+        if (result.isEmpty() && !preferLocalOnly(ctx)) {
+            val relay = findRelayPeer(modId)
+            if (relay != null) {
+                OhlLog.i(TAG, "offload via relay ${relay.deviceId}")
+                result = computeOffloadViaRelay(relay, modId, payload)
+            }
+        }
         if (result.isNotEmpty()) {
             resultCache[cacheKey] = CachedResult(result, System.currentTimeMillis())
         }
         return result
+    }
+
+    /**
+     * Offload via a relay peer: send OP_RELAY_FORWARD to the relay with payload =
+     * targetDeviceId + NUL byte + target payload. The relay unpacks, forwards to the
+     * target via OP_EXEC, and returns the target's response.
+     */
+    private fun computeOffloadViaRelay(relay: Peer, targetModId: Int, targetPayload: ByteArray): ByteArray {
+        val targetId = peers.values.firstOrNull { it.modules.contains(targetModId) && sharedRoom(it) != null }
+            ?.deviceId ?: ""
+        val relayPayload = targetId.toByteArray(Charsets.UTF_8) + byteArrayOf(0) + targetPayload
+        val frame = Protocol.buildRequestFrame(Protocol.OP_RELAY_FORWARD, targetModId.toByte(), 0x00, relayPayload)
+        return sendOhwl(relay, frame)
     }
 
     /** Clear the offload result cache. */
@@ -275,6 +333,7 @@ object MeshLabManager {
         io.execute { beaconLoop(ctx) }
         io.execute { listenLoop() }
         io.execute { jobProcessor(ctx) }
+        if (isRelayMode(ctx)) startRelayServer()
         OhlLog.i(TAG, "mesh started deviceId=$deviceId")
     }
 
@@ -284,10 +343,87 @@ object MeshLabManager {
         try { multicastLock?.release() } catch (_: Exception) {}
         try { beaconSocket?.close() } catch (_: Exception) {}
         try { listenSocket?.close() } catch (_: Exception) {}
+        try { relayServerSocket?.close() } catch (_: Exception) {}
+        relayServerThread?.interrupt()
         multicastLock = null
         beaconSocket = null
         listenSocket = null
+        relayServerSocket = null
+        relayServerThread = null
         OhlLog.i(TAG, "mesh stopped")
+    }
+
+    /** Start the TCP relay server on port 47822 if relay mode is on. */
+    private fun startRelayServer() {
+        stopRelayServer()
+        relayServerThread = Thread({
+            relayServerSocket = try {
+                ServerSocket(RELAY_PORT).apply { reuseAddress = true }
+            } catch (e: IOException) {
+                OhlLog.i(TAG, "relay server socket failed: ${e.message}")
+                return@Thread
+            }
+            OhlLog.i(TAG, "relay server listening on $RELAY_PORT")
+            while (running && !Thread.currentThread().isInterrupted) {
+                try {
+                    val client = relayServerSocket?.accept()
+                    if (client != null) {
+                        io.execute { handleRelayClient(client) }
+                    }
+                } catch (e: IOException) {
+                    if (running) OhlLog.i(TAG, "relay accept failed: ${e.message}")
+                }
+            }
+        })
+        relayServerThread?.start()
+    }
+
+    /** Stop the relay server. */
+    private fun stopRelayServer() {
+        try { relayServerSocket?.close() } catch (_: Exception) {}
+        relayServerThread?.interrupt()
+        relayServerSocket = null
+        relayServerThread = null
+    }
+
+    /**
+     * Handle a relay client connection. The client sends an OHWL v2 request frame with
+     * OP_RELAY_FORWARD. We unpack targetDeviceId + NUL + targetPayload, forward to the
+     * target peer via OP_EXEC, and return the target's response frame.
+     */
+    private fun handleRelayClient(client: Socket) {
+        client.soTimeout = 10000
+        try {
+            val header = client.inputStream.readNBytes(Protocol.HEADER_REQ)
+            if (header.size < Protocol.HEADER_REQ) return
+            val op = header[5].toInt() and 0xFF
+            val modId = header[6].toInt() and 0xFF
+            val len = ((header[8].toInt() and 0xFF) or
+                ((header[9].toInt() and 0xFF) shl 8) or
+                ((header[10].toInt() and 0xFF) shl 16) or
+                ((header[11].toInt() and 0xFF) shl 24))
+            val payload = if (len > 0) client.inputStream.readNBytes(len) else ByteArray(0)
+            if (op != Protocol.OP_RELAY_FORWARD.toInt()) return
+            // Parse targetDeviceId + NUL + targetPayload
+            val nulIdx = payload.indexOfFirst { it == 0.toByte() }
+            if (nulIdx < 0) return
+            val targetId = String(payload.copyOfRange(0, nulIdx), Charsets.UTF_8)
+            val targetPayload = payload.copyOfRange(nulIdx + 1, payload.size)
+            val target = peers.values.firstOrNull { it.deviceId == targetId }
+            val response = if (target != null) {
+                computeOffload(target, modId, targetPayload)
+            } else {
+                ByteArray(0)
+            }
+            client.outputStream.use { out ->
+                out.write(response)
+                out.flush()
+            }
+        } catch (e: IOException) {
+            OhlLog.i(TAG, "relay client handler error: ${e.message}")
+        } finally {
+            client.close()
+        }
     }
 
     private fun jobProcessor(ctx: Context) {
@@ -352,7 +488,8 @@ object MeshLabManager {
             append("\"sdk\":${android.os.Build.VERSION.SDK_INT},")
             append("\"rooms\":${myRooms().map { "\"$it\"" }.joinToString(",")},")
             append("\"modules\":[$mod],")
-            append("\"version\":\"$ver\"")
+            append("\"version\":\"$ver\",")
+            append("\"isRelay\":$isRelay")
             append("}")
         }
     }
@@ -394,12 +531,20 @@ object MeshLabManager {
         val name = field(json, "name") ?: fromHost
         val roomsList = fieldList(json, "rooms")
         val modList = fieldListInt(json, "modules")
-        peers[deviceId] = Peer(deviceId, name, fromHost, port, abi, sdk, roomsList, modList, ver, System.currentTimeMillis())
+        val relay = fieldBool(json, "isRelay")
+        peers[deviceId] = Peer(deviceId, name, fromHost, port, abi, sdk, roomsList, modList, ver, System.currentTimeMillis(), relay)
         // Auto-track rooms this peer advertises (so we can suggest joining).
         for (r in roomsList) {
             rooms.getOrPut(r) { LabRoom(r, "", mutableSetOf(), System.currentTimeMillis()) }
         }
-        OhlLog.i(TAG, "peer $deviceId ($fromHost) rooms=$roomsList")
+        OhlLog.i(TAG, "peer $deviceId ($fromHost) rooms=$roomsList relay=$relay")
+    }
+
+    private fun fieldBool(json: String, key: String): Boolean {
+        val token = "\"$key\":"
+        val i = json.indexOf(token) ?: return false
+        val start = i + token.length
+        return if (start < json.length) json.substring(start, start + 1) == "t" else false
     }
 
     private fun field(json: String, key: String): String? {
@@ -454,7 +599,8 @@ object MeshLabManager {
         val rooms: List<String>,
         val modules: List<Int>,
         val version: String,
-        val lastSeen: Long
+        val lastSeen: Long,
+        val isRelay: Boolean = false
     )
 
     data class LabRoom(
