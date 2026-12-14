@@ -32,6 +32,14 @@ Commands:
     bench                  quick CPU + GPU benchmark via exec
     panic | ping
 
+Mesh Labs (offline, daemon required):
+    mesh peers                list discovered mesh peers
+    mesh rooms                list known mesh rooms
+    mesh ping <host:port>     raw OHWL PING to a peer, round-trip ms
+    mesh exec <host:port> <mod_id> <cmd...>
+                              run a module command directly on a remote peer
+    mesh score <mod_id>       show peers advertising the module
+
 Telegram bridge (bring-your-own API id/hash from my.telegram.org):
     tg <command>            standalone Telethon client for chats / topic forums / files
                             (setup, login, me, dialogs, create-group, create-forum,
@@ -119,6 +127,7 @@ OP_HELLO, OP_LOGS, OP_PANIC = 0x08, 0x09, 0x7F
 OP_FILE, OP_FILES = 0x0A, 0x0B
 OP_SUBSCRIBE, OP_UNSUBSCRIBE = 0x0C, 0x0D
 OP_DEFAULTS = 0x0E
+OP_COMPUTE_OFFLOAD = 0x44
 OP_UPDATE = 0x19
 OP_ACCESS = 0x1A
 OP_DOCTOR = 0x7E
@@ -406,6 +415,34 @@ class OpenHardwareLab:
 
     def panic(self) -> str:
         return self._rpc(OP_PANIC)[1].decode()
+
+    # ---- raw-socket OHWL to a remote peer (mesh direct exec / ping) ----
+    def _ohwl_raw(self, host: str, port: int, op: int, mod_id: int, flags: int, payload: bytes,
+                  timeout: float = 5.0) -> Tuple[int, bytes]:
+        """Send one OHWL v2 frame to host:port and return (status, body)."""
+        import socket as _socket
+        s = _socket.create_connection((host, port), timeout=timeout)
+        try:
+            s.settimeout(timeout)
+            s.sendall(struct.pack("<4sBBBBI", MAGIC, VERSION, op & 0xFF, mod_id & 0xFF,
+                                  flags & 0xFF, len(payload)) + payload)
+            head = self._recv_n(s, 20)
+            magic, ver, status, _mod, _fl, ts_ns, rlen = struct.unpack("<4sBBBBQI", head)
+            if magic != MAGIC:
+                raise OhlError(0x06, f"bad magic from {host}:{port}")
+            body = self._recv_n(s, rlen) if rlen else b""
+            return status, body
+        finally:
+            s.close()
+
+    def _recv_n(self, s, n: int) -> bytes:
+        buf = bytearray()
+        while len(buf) < n:
+            chunk = s.recv(n - len(buf))
+            if not chunk:
+                raise OhlError(0x06, "connection closed by peer")
+            buf.extend(chunk)
+        return bytes(buf)
 
 
 def _id(s: str) -> int:
@@ -1087,6 +1124,96 @@ def cmd_alarm(ohl: OpenHardwareLab, args: List[str]) -> int:
     return 0
 
 
+def cmd_mesh(ohl: OpenHardwareLab, args: List[str]) -> int:
+    """Mesh Labs: discover peers/rooms and run OHWL commands directly on a peer.
+
+    Usage:
+        mesh peers               list discovered mesh peers (from OHWL INFO)
+        mesh rooms               list known mesh rooms
+        mesh ping <host:port>    raw OHWL PING to a peer, report round-trip ms
+        mesh exec <host:port> <mod_id> <command...>
+                                 run a module command directly on a remote peer
+        mesh score <mod_id>      show peers advertising the module
+    """
+    if not args:
+        print("usage: mesh <peers|rooms|ping|exec|score> ...", file=sys.stderr)
+        return 2
+    sub = args[0].lower()
+    rest = args[1:]
+
+    if sub == "peers":
+        info = ohl.info()
+        peers = info.get("meshPeerList", [])
+        if not peers:
+            print("no mesh peers discovered")
+            return 0
+        print(f"{'id':<12} {'host':<22} modules")
+        for p in peers:
+            print(f"{p.get('id','')[:12]:<12} {p.get('host',''):<22} {p.get('modules','')}")
+        print(f"{len(peers)} peer(s)")
+        return 0
+
+    if sub == "rooms":
+        info = ohl.info()
+        rooms = info.get("meshRooms", 0)
+        print(f"{rooms} room(s) known")
+        return 0
+
+    if sub == "ping":
+        if not rest:
+            print("usage: mesh ping <host:port>", file=sys.stderr)
+            return 2
+        host, port_s = rest[0].rsplit(":", 1)
+        port = int(port_s)
+        import time as _time
+        t0 = _time.monotonic()
+        try:
+            status, body = ohl._ohwl_raw(host, port, OP_PING, 0, 0x00, b"")
+            dt = (_time.monotonic() - t0) * 1000
+            print(f"pong from {host}:{port} in {dt:.0f} ms (status={status})")
+        except Exception as e:
+            print(f"ping to {host}:{port} failed: {e}", file=sys.stderr)
+            return 1
+        return 0
+
+    if sub == "exec":
+        if len(rest) < 3:
+            print("usage: mesh exec <host:port> <mod_id> <command...>", file=sys.stderr)
+            return 2
+        target, mod_s, *command = rest
+        host, port_s = target.rsplit(":", 1)
+        port = int(port_s)
+        mod_id = _id(mod_s)
+        payload = " ".join(command).encode()
+        try:
+            status, body = ohl._ohwl_raw(host, port, OP_EXEC, mod_id, 0x00, payload)
+            print(body.decode("utf-8", errors="replace"), end="")
+        except Exception as e:
+            print(f"exec to {target} failed: {e}", file=sys.stderr)
+            return 1
+        return 0
+
+    if sub == "score":
+        if not rest:
+            print("usage: mesh score <mod_id>", file=sys.stderr)
+            return 2
+        mod_id = _id(rest[0])
+        info = ohl.info()
+        peers = info.get("meshPeerList", [])
+        hits = [p for p in peers if str(mod_id) in [m for m in p.get("modules", [])]
+                or f"0x{mod_id:02X}" in [m for m in p.get("modules", [])]]
+        if not hits:
+            print(f"no peer advertises module 0x{mod_id:02X}")
+            return 0
+        print(f"peers advertising 0x{mod_id:02X}:")
+        for p in hits:
+            print(f"  {p.get('id','')[:12]}  {p.get('host','')}")
+        return 0
+
+    print(f"unknown mesh subcommand: {sub}", file=sys.stderr)
+    return 2
+
+
 def main(argv: List[str]) -> int:
     if len(argv) < 2:
         print(__doc__.strip())
@@ -1202,6 +1329,8 @@ def main(argv: List[str]) -> int:
             out(ohl.exec(_id(args[0]), " ".join(args[1:])))
         elif cmd == "doctor":
             out(ohl.exec(_id("0x7e"), " ".join(args) if args else "status"))
+        elif cmd == "mesh":
+            return cmd_mesh(ohl, args)
         elif cmd == "bench":
             ohl.enable(MOD_CPU); ohl.enable(MOD_GPU); ohl.enable(MOD_NPU)
             out({"cpu": ohl.exec(MOD_CPU, "bench 300"),

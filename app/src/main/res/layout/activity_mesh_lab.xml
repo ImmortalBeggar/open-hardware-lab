@@ -132,6 +132,15 @@
                     android:text="Allow remote compute (peers may ask this device to run modules)"
                     android:textColor="@color/text"
                     android:textSize="11sp" />
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/meshPreferLocal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Prefer local only (no online relay)"
+                    android:textColor="@color/text"
+                    android:textSize="11sp" />
             </LinearLayout>
 
             <!-- Rooms -->

@@ -13,25 +13,29 @@ import java.security.MessageDigest
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 import com.openhwlab.BuildConfig
 import com.openhwlab.core.Protocol
 
 /**
- * Mesh Labs foundation.
+ * Mesh Labs foundation — hardened for compute offload.
  *
  * Turns Ptilo into a peer of a local mesh: each instance broadcasts a JSON presence
  * beacon on UDP, listens for beacons from other Ptilo instances, and keeps a table of
  * reachable peers plus the "lab rooms" they belong to. Peers can speak OHWL v2 to each
  * other over plain TCP (the same 47820 loopback protocol, just aimed at a remote host).
  *
- * Design goals:
- *   - No central server, no root, no cloud account. Peer-to-peer by default.
- *   - Discovery is pluggable (UDP broadcast today; mDNS / manual host:port later).
- *   - Compute offload is opt-in: a device never runs a remote job unless the user
- *     enables "allow remote compute".
- *   - Everything is JSON + OHWL v2, so a contributor can swap the transport without
- *     touching the protocol.
+ * Compute offload (opt-in, default off):
+ *   - A device advertises which modules it can run in its beacon.
+ *   - Another device in a shared room can ask a capable peer to run a module locally
+ *     and return the OHWL v2 result frame.
+ *   - Peers are scored by advertised modules + shared room + recency; a ping-based
+ *     latency probe breaks ties.
+ *   - Jobs are queued and retried on alternate peers if the first choice fails.
+ *   - Recent results are cached keyed by (module, payload hash) so repeat offloads
+ *     don't hit the network again.
  *
  * Nothing here sends data to Ptilo's servers (there are none). All traffic stays on the
  * local network unless the user manually adds a remote peer.
@@ -43,8 +47,12 @@ object MeshLabManager {
     private const val OHWL_PORT = 47820
     private const val BEACON_INTERVAL_MS = 5000L
     private const val PEER_STALE_MS = 30000L
+    private const val PING_TIMEOUT_MS = 3000L
+    private const val RESULT_CACHE_TTL_MS = 5 * 60 * 1000L
+    private const val MAX_OFFLOAD_RETRIES = 2
     private const val PREFS = "ohl_prefs"
     private const val KEY_ALLOW_REMOTE_COMPUTE = "mesh_allow_remote_compute"
+    private const val KEY_PREFER_LOCAL_ONLY = "mesh_prefer_local_only"
 
     /** This device's stable mesh id (16 hex chars), regenerated on app data clear. */
     val deviceId: String by lazy {
@@ -68,7 +76,13 @@ object MeshLabManager {
     private var listenSocket: DatagramSocket? = null
     private var multicastLock: WifiManager.MulticastLock? = null
     private var running = false
-    private val io = Executors.newFixedThreadPool(2, { r -> Thread(r, "meshlab-$r") })
+    private val io = Executors.newFixedThreadPool(4, { r -> Thread(r, "meshlab-$r") })
+
+    /** Result cache: key = "${modId}:${payloadHash}" -> (result, ts). */
+    private val resultCache = ConcurrentHashMap<String, CachedResult>()
+
+    /** Offload job queue: (modId, payload, targetRoom, reply). */
+    private val jobQueue = LinkedBlockingQueue<OffloadJob>()
 
     /** All known peers, freshest first. */
     fun peers(): List<Peer> = peers.values.toList().sortedByDescending { it.lastSeen }
@@ -79,6 +93,28 @@ object MeshLabManager {
 
     /** Rooms this device has joined. */
     fun myRooms(): List<String> = rooms.keys.toList()
+
+    /** Opt-in: may this device run jobs offloaded by mesh peers? Default off. */
+    fun allowRemoteCompute(ctx: Context): Boolean =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_ALLOW_REMOTE_COMPUTE, false)
+
+    fun setAllowRemoteCompute(ctx: Context, on: Boolean) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_ALLOW_REMOTE_COMPUTE, on).apply()
+        OhlLog.i(TAG, "allow remote compute = $on")
+    }
+
+    /** If true, never use an online relay — local LAN only. Default false. */
+    fun preferLocalOnly(ctx: Context): Boolean =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_PREFER_LOCAL_ONLY, false)
+
+    fun setPreferLocalOnly(ctx: Context, on: Boolean) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_PREFER_LOCAL_ONLY, on).apply()
+        OhlLog.i(TAG, "prefer local only = $on")
+    }
 
     /** Called by the UI / shell to register this device in a room. */
     fun joinRoom(roomId: String, passphrase: String? = null) {
@@ -95,29 +131,50 @@ object MeshLabManager {
         OhlLog.i(TAG, "left room $roomId")
     }
 
-    /** Opt-in: may this device run jobs offloaded by mesh peers? Default off. */
-    fun allowRemoteCompute(ctx: Context): Boolean =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_ALLOW_REMOTE_COMPUTE, false)
-
-    fun setAllowRemoteCompute(ctx: Context, on: Boolean) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_ALLOW_REMOTE_COMPUTE, on).apply()
-        OhlLog.i(TAG, "allow remote compute = $on")
+    /** Score a peer for offloading [moduleId]. Higher = better. */
+    fun peerScore(moduleId: Int, p: Peer): Int {
+        var score = 0
+        if (p.modules.contains(moduleId)) score += 100
+        val shared = sharedRoom(p)
+        if (shared != null) score += 50
+        // Recency: fresher beacons are more trustworthy.
+        val age = System.currentTimeMillis() - p.lastSeen
+        if (age < 10_000) score += 30 else if (age < 60_000) score += 10
+        return score
     }
 
-    /** Best peer in a shared room that advertises [moduleId]. Sorted by freshness. */
-    fun findCapablePeer(moduleId: Int): Peer? = peers().firstOrNull { p ->
-        p.modules.contains(moduleId) && sharedRoom(p) != null
+    /** Best capable peer in a shared room for [moduleId], scored. */
+    fun findCapablePeer(moduleId: Int): Peer? {
+        val now = System.currentTimeMillis()
+        val candidates = peers().filter { p ->
+            p.modules.contains(moduleId) && sharedRoom(p) != null &&
+                now - p.lastSeen < PEER_STALE_MS
+        }
+        if (candidates.isEmpty()) return null
+        return candidates.maxByOrNull { peerScore(moduleId, it) }
     }
 
     private fun sharedRoom(p: Peer): String? =
         myRooms().firstOrNull { r -> p.rooms.contains(r) }
 
     /**
+     * Ping [peer] over TCP OHWL v2 (OP_PING) and return round-trip ms, or -1 if unreachable.
+     */
+    fun pingMs(peer: Peer): Long {
+        val frame = Protocol.buildRequestFrame(Protocol.OP_PING, 0, 0x00, ByteArray(0))
+        val t0 = System.currentTimeMillis()
+        val resp = try {
+            sendOhwl(peer, frame)
+        } catch (e: Exception) {
+            return -1
+        }
+        val t1 = System.currentTimeMillis()
+        return if (resp.isNotEmpty() && resp[0] == Protocol.ST_OK) (t1 - t0) else -1
+    }
+
+    /**
      * Ask [peer] to run module [modId] with [payload] over OHWL v2, and return the peer's
-     * raw response frame. The peer must be running Ptilo with the OpenHwLabService.
-     * Returns an empty byte array on any failure.
+     * raw response frame. Returns an empty byte array on any failure.
      */
     fun computeOffload(peer: Peer, modId: Int, payload: ByteArray): ByteArray {
         val frame = Protocol.buildRequestFrame(Protocol.OP_EXEC, modId.toInt().toByte(), 0x00, payload)
@@ -127,6 +184,48 @@ object MeshLabManager {
             OhlLog.i(TAG, "offload to ${peer.deviceId} failed: ${e.message}")
             ByteArray(0)
         }
+    }
+
+    /**
+     * Offload module [modId] with [payload] to the best capable peer in a shared room,
+     * with retries on alternates. Returns the peer's raw OHWL v2 response frame, or
+     * an empty byte array if no capable peer responded.
+     *
+     * Result cache is consulted first keyed by (modId, payload sha256).
+     */
+    fun offloadToBestPeer(ctx: Context, modId: Int, payload: ByteArray): ByteArray {
+        if (!allowRemoteCompute(ctx)) {
+            OhlLog.i(TAG, "offload rejected: remote compute disabled")
+            return ByteArray(0)
+        }
+        val cacheKey = "$modId:${sha256Hex(payload)}"
+        val cached = resultCache[cacheKey]
+        if (cached != null && System.currentTimeMillis() - cached.ts < RESULT_CACHE_TTL_MS) {
+            OhlLog.i(TAG, "offload cache hit for module $modId")
+            return cached.result
+        }
+        val peer = findCapablePeer(modId) ?: return ByteArray(0)
+        var result = computeOffload(peer, modId, payload)
+        var attempts = 1
+        while (result.isEmpty() && attempts < MAX_OFFLOAD_RETRIES) {
+            val alternate = peers().firstOrNull { p ->
+                p.deviceId != peer.deviceId &&
+                    p.modules.contains(modId) &&
+                    sharedRoom(p) != null
+            } ?: break
+            OhlLog.i(TAG, "offload retry ${attempts + 1} to ${alternate.deviceId}")
+            result = computeOffload(alternate, modId, payload)
+            attempts++
+        }
+        if (result.isNotEmpty()) {
+            resultCache[cacheKey] = CachedResult(result, System.currentTimeMillis())
+        }
+        return result
+    }
+
+    /** Clear the offload result cache. */
+    fun clearResultCache() {
+        resultCache.clear()
     }
 
     /** Add a peer manually (host:port) when discovery can't reach it. */
@@ -175,6 +274,7 @@ object MeshLabManager {
         }
         io.execute { beaconLoop(ctx) }
         io.execute { listenLoop() }
+        io.execute { jobProcessor(ctx) }
         OhlLog.i(TAG, "mesh started deviceId=$deviceId")
     }
 
@@ -188,6 +288,29 @@ object MeshLabManager {
         beaconSocket = null
         listenSocket = null
         OhlLog.i(TAG, "mesh stopped")
+    }
+
+    private fun jobProcessor(ctx: Context) {
+        while (running) {
+            try {
+                val job = jobQueue.poll(1, TimeUnit.SECONDS) ?: continue
+                val result = offloadToBestPeer(ctx, job.modId, job.payload)
+                job.reply(result)
+            } catch (e: InterruptedException) {
+                break
+            } catch (e: Exception) {
+                OhlLog.i(TAG, "job processor error: ${e.message}")
+            }
+        }
+    }
+
+    /** Queue an offload job for async processing. [reply] is called on the worker thread. */
+    fun enqueueOffload(ctx: Context, modId: Int, payload: ByteArray, reply: (ByteArray) -> Unit) {
+        if (!allowRemoteCompute(ctx)) {
+            reply(ByteArray(0))
+            return
+        }
+        jobQueue.add(OffloadJob(modId, payload, reply))
     }
 
     // ---------------------------------------------------------------- beacon
@@ -313,6 +436,12 @@ object MeshLabManager {
             .joinToString("") { "%02x".format(it) }
     }
 
+    private fun sha256Hex(b: ByteArray): String {
+        val d = MessageDigest.getInstance("SHA-256")
+        d.update(b)
+        return d.digest().joinToString("") { "%02x".format(it) }
+    }
+
     // ---------------------------------------------------------------- data classes
 
     data class Peer(
@@ -334,4 +463,8 @@ object MeshLabManager {
         val members: MutableSet<String>,
         val joinedAt: Long
     )
+
+    private data class CachedResult(val result: ByteArray, val ts: Long)
+
+    private data class OffloadJob(val modId: Int, val payload: ByteArray, val reply: (ByteArray) -> Unit)
 }

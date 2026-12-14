@@ -99,6 +99,13 @@ class MeshLabActivity : AppCompatActivity() {
             toast(if (checked) "Remote compute allowed" else "Remote compute disabled")
         }
 
+        // Prefer local only: never use an online relay.
+        b.meshPreferLocal.isChecked = mesh.preferLocalOnly(applicationContext)
+        b.meshPreferLocal.setOnCheckedChangeListener { _, checked ->
+            mesh.setPreferLocalOnly(applicationContext, checked)
+            toast(if (checked) "Local-only mesh" else "Local + online relay")
+        }
+
         renderRooms()
         renderPeers()
     }
