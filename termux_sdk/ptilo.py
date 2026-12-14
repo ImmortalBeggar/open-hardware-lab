@@ -34,7 +34,8 @@ Commands:
 
 Telegram bridge (bring-your-own API id/hash from my.telegram.org):
     tg <command>            standalone Telethon client for chats / topic forums / files
-                            (setup, login, dialogs, send, sendfile, join, me)
+                            (setup, login, me, dialogs, create-group, create-forum,
+                             create-topic, topics, send, sendfile, history, watch, join)
 
 Compute shortcuts (real hardware work, not simulations):
     gpu [size] [iters]                     GPU throughput benchmark
