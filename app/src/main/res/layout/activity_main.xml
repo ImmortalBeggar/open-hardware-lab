@@ -1700,6 +1700,21 @@
                 android:layout_marginTop="4dp"
                 android:text="MESH LABS / DISTRIBUTED COMPUTE" />
 
+            <TextView
+                android:id="@+id/drawerMiaStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="local AI assistant • TTS"
+                android:textColor="@color/text_dim"
+                android:textSize="11sp" />
+            <Button
+                android:id="@+id/btnMia"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="MIA — MY INTELLIGENT ASSISTANT" />
+
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"

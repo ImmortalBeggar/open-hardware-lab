@@ -44,6 +44,7 @@ import com.openhwlab.core.DontPanicController
 import com.openhwlab.core.ElasticHardwareProbe
 import com.openhwlab.core.LabRecorder
 import com.openhwlab.core.ExternalLinks
+import com.openhwlab.core.MiaSettings
 import com.openhwlab.core.ModuleRegistry
 import com.openhwlab.core.NpuPacks
 import com.openhwlab.core.OhlLog
@@ -69,6 +70,7 @@ class MainActivity : AppCompatActivity() {
     /** Threshold (px) for dragging the panel leftwards to close the drawer. */
     private val drawerCloseThresholdPx: Int
         get() = (24 * resources.displayMetrics.density).toInt()
+    private val prefs by lazy { getSharedPreferences("ohl_prefs", Context.MODE_PRIVATE) }
     private val ticker = object : Runnable {
         override fun run() {
             // Never let one misbehaving module take the whole UI down.
@@ -176,6 +178,7 @@ class MainActivity : AppCompatActivity() {
         if (OpenHwLabService.running) OpenHwLabService.refreshForegroundTypes(this)
         ui.post(ticker)
         runCatching { renderAccelStatus() }
+        runCatching { renderMiaStatus() }
         // 6 h update auto-check: when you come back to the app, check GitHub once.
         if (UpdateManager.shouldAutoCheck(this)) {
             ui.postDelayed({ checkForUpdates(manual = false) }, 1500)
@@ -747,7 +750,12 @@ class MainActivity : AppCompatActivity() {
             toggleDrawer(false)
             startActivity(Intent(this, MeshLabActivity::class.java))
         }
+        b.btnMia.setOnClickListener {
+            toggleDrawer(false)
+            startActivity(Intent(this, MiaActivity::class.java))
+        }
         renderAccelStatus()
+        renderMiaStatus()
         b.drawerVersion.text = "Ptilo v${BuildConfig.VERSION_NAME} • MIT • OHWL v2"
         b.subtitleVersion.text = "Ptilo v${BuildConfig.VERSION_NAME}  •  ${BuildConfig.VERSION_CODE}"
     }
@@ -755,6 +763,13 @@ class MainActivity : AppCompatActivity() {
     private fun renderAccelStatus() {
         b.drawerAccelStatus.text = runCatching { NpuPacks.statusLine(this) }
             .getOrDefault("GPU / NPU delegate packs")
+    }
+
+    private fun renderMiaStatus() {
+        b.drawerMiaStatus.text = runCatching {
+            val t = MiaSettings.getTier(this)
+            "Mia • ${t.label} • TTS ${if (prefs.getBoolean("mia_speak", true)) "on" else "off"}"
+        }.getOrDefault("local AI assistant • TTS")
     }
 
     private fun renderProfile() {
@@ -973,6 +988,11 @@ class MainActivity : AppCompatActivity() {
             runCatching { dlg.dismiss() }
             toggleDrawer(false)
             startActivity(Intent(this, MeshLabActivity::class.java))
+        }
+        action("MIA — INTELLIGENT ASSISTANT") {
+            runCatching { dlg.dismiss() }
+            toggleDrawer(false)
+            startActivity(Intent(this, MiaActivity::class.java))
         }
         action("OPEN LOGS") {
             runCatching { dlg.dismiss() }
