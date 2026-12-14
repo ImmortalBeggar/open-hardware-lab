@@ -146,3 +146,55 @@ that logs a combined dataset — useful for distributed environmental sensing.
 
 *Attribution: Gorky Abrol (ImmortalBeggar) and friends · MIT software · Telegram
 https://t.me/Fellow_cultivators_chat_group*
+
+---
+
+## 9. Mesh Emergency Network (local + online)
+
+When phones are near each other, routing every packet over the public internet is
+wasteful, slow, and fails when the internet is down. Ptilo's mesh supports two
+modes that operate simultaneously:
+
+### 9.1 Local mesh (LAN / ad-hoc)
+- UDP beacon on port 47821 discovers peers on the same subnet.
+- Peer-to-peer TCP on 47820 carries OHWL v2 frames.
+- No internet required. Works over Wi-Fi LAN, Wi-Fi Direct, or a phone hotspot.
+- This is the preferred path — latency is milliseconds, not seconds.
+
+### 9.2 Online mesh (internet relay)
+- When two peers can't reach each other directly (NAT, different subnets, mobile
+  data), any room member can volunteer as a **relay rendezvous point**.
+- The relay forwards OHWL v2 frames between peers that exchanged IDs via the
+  local beacon or a manual `host:port` add.
+- Relay is opt-in and auditable; the relay operator sees metadata only, not
+  payload contents (payloads are application OHWL frames).
+
+### 9.3 Routing philosophy (Batman-inspired)
+Ptilo's routing borrows ideas from B.A.T.M.A.N. (Better Approach To Mobile
+Adhoc Networking):
+- **Originator messages:** each node periodically announces its presence and the
+  nodes it has heard from, so every peer builds a routing table ("which neighbor
+  reaches which device").
+- **Transmission quality:** links are ranked by recent success/latency; the best
+  path is chosen automatically.
+- **No central controller:** routing decisions are distributed; if a peer drops
+  out, neighbors re-advertise and the table heals.
+
+In Ptilo, this is implemented at the application layer (OHWL v2 frames), not the
+kernel layer, so it works on unrooted Android without tun0/tap interfaces.
+
+### 9.4 Emergency use case
+A group in the field (no internet, or congested cellular):
+1. All devices join the same lab room via local beacon.
+2. Device A offloads a sensor-fusion or NPU inference job to Device B (which has
+   the Qualcomm QNN pack).
+3. If B leaves the LAN, the job transparently fails over to C via the online
+   relay — or is reported as unavailable, honestly.
+
+The user always sees which path (local vs relay) carried a result, and can prefer
+local-only in settings.
+
+---
+
+*Attribution: Gorky Abrol (ImmortalBeggar) and friends · MIT software · Telegram
+https://t.me/Fellow_cultivators_chat_group*
