@@ -129,6 +129,19 @@ LiteRT 2.x declares minSdk 24. Ptilo keeps minSdk 21 so old phones still work.
 
 ---
 
+## 8. Known Issues (untested on real hardware)
+
+| Issue | Why | Possible solution |
+|-------|-----|-------------------|
+| Mesh online relay (port 47822, OP_RELAY_FORWARD 0x45) not tested on real devices | No adb/root access in build environment; must rely on correct wiring | Test with two devices on different networks; verify relay forwards OHWL v2 frames correctly |
+| NPU execution cannot be verified on real hardware | Build environment has no physical Android device | Rely on correct wiring + honest capability reporting; user feedback via Telegram |
+| Google OAuth PKCE requires project-owner Cloud client ID | No Google Cloud project configured | Token-paste remains interim; register OAuth client ID for full flow |
+| QAIRT-only `libQnnIr.so`/`libQnnSaver.so` unavailable from Maven | Not published to public Maven repositories | Full Qualcomm JIT may require user-supplied QAIRT import; NPU load may fall back |
+| HTP version mapping from SoC is approximate | Vendors do not expose HTP generation as a property | Manual HTP version selection exposed in UI; wrong guess falls back to GPU/CPU |
+| Qualcomm HTP v85 ("Snapdragon 8 Elite Gen 5") is forward-looking | May not exist on released hardware yet | UI allows manual version selection; probe will fail gracefully |
+
+---
+
 ## 7. Verification & trust
 
 ### Limitation
