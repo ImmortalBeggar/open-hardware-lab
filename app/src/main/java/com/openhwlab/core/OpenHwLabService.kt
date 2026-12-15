@@ -513,6 +513,7 @@ class OpenHwLabService : Service() {
             Protocol.OP_ACCESS -> "change the access policy: ${String(payload, Charsets.UTF_8).trim()}"
             Protocol.OP_DOCTOR -> "run self-diagnostics (doctor)"
             Protocol.OP_RELAY_FORWARD -> "relay OHWL frame to a mesh peer"
+            Protocol.OP_SENSOR_QUERY -> "read live sensor snapshot"
             else -> "run operation 0x%02X on $name".format(op)
         }
     }
@@ -773,6 +774,32 @@ class OpenHwLabService : Service() {
                     val modId = (payload[0].toInt() and 0xFF).toByte()
                     val target = MeshLabManager.peers().firstOrNull { it.deviceId == targetId } ?: return Protocol.ST_NOT_FOUND to ByteArray(0)
                     Protocol.ST_OK to MeshLabManager.computeOffload(target, modId.toInt(), targetPayload)
+                }
+                Protocol.OP_SENSOR_QUERY -> {
+                    // Peer asked for a live sensor snapshot. Opt-in only.
+                    if (!MeshLabManager.allowRemoteSensors(applicationContext)) {
+                        return Protocol.ST_DENIED to "remote sensors disabled".toByteArray()
+                    }
+                    if (payload.size < 1) return Protocol.ST_BAD_REQUEST to ByteArray(0)
+                    val sensorId = (payload[0].toInt() and 0xFF).toByte()
+                    val rateHz = if (payload.size >= 5) {
+                        (payload[1].toInt() and 0xFF) or
+                            ((payload[2].toInt() and 0xFF) shl 8) or
+                            ((payload[3].toInt() and 0xFF) shl 16) or
+                            ((payload[4].toInt() and 0xFF) shl 24)
+                    } else 0
+                    val m = ModuleRegistry.get(sensorId) ?: return Protocol.ST_NOT_FOUND to ByteArray(0)
+                    if (!m.isEnabled) return Protocol.ST_NOT_ENABLED to ByteArray(0)
+                    if (!m.isTermuxExposed) return Protocol.ST_DENIED to ByteArray(0)
+                    val snapshot = m.snapshot()
+                    val arr = JSONArray()
+                    for (f in snapshot) arr.put(f.toDouble())
+                    Protocol.ST_OK to JSONObject()
+                        .put("sensorId", sensorId.toInt())
+                        .put("rateHz", rateHz)
+                        .put("values", arr)
+                        .put("tsNs", System.currentTimeMillis() * 1_000_000L)
+                        .toString().toByteArray(Charsets.UTF_8)
                 }
                 else -> Protocol.ST_BAD_REQUEST to "unknown op".toByteArray()
             }

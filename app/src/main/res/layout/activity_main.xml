@@ -1701,6 +1701,21 @@
                 android:text="MESH LABS / DISTRIBUTED COMPUTE" />
 
             <TextView
+                android:id="@+id/drawerMeshNetworkStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="peer dashboard • pooled resources"
+                android:textColor="@color/text_dim"
+                android:textSize="11sp" />
+            <Button
+                android:id="@+id/btnMeshNetwork"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="MESH NETWORK DASHBOARD" />
+
+            <TextView
                 android:id="@+id/drawerMiaStatus"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

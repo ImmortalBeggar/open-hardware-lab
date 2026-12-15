@@ -132,6 +132,13 @@
             android:theme="@style/Theme.OpenHardwareLab" />
 
         <activity
+            android:name=".ui.MeshNetworkActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:label="Mesh Network Dashboard"
+            android:theme="@style/Theme.OpenHardwareLab" />
+
+        <activity
             android:name=".ui.MiaActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="false"

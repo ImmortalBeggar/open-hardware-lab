@@ -19,27 +19,28 @@ import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 import com.openhwlab.BuildConfig
 import com.openhwlab.core.Protocol
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
- * Mesh Labs foundation — hardened for compute offload.
+ * Mesh Labs — professional mesh network module for Ptilo — Open Hardware Lab.
  *
  * Turns Ptilo into a peer of a local mesh: each instance broadcasts a JSON presence
  * beacon on UDP, listens for beacons from other Ptilo instances, and keeps a table of
  * reachable peers plus the "lab rooms" they belong to. Peers can speak OHWL v2 to each
  * other over plain TCP (the same 47820 loopback protocol, just aimed at a remote host).
  *
- * Compute offload (opt-in, default off):
- *   - A device advertises which modules it can run in its beacon.
- *   - Another device in a shared room can ask a capable peer to run a module locally
- *     and return the OHWL v2 result frame.
- *   - Peers are scored by advertised modules + shared room + recency; a ping-based
- *     latency probe breaks ties.
+ * Resource pooling (swarm architecture):
+ *   - Each peer advertises its available resources in its beacon: sensors, compute
+ *     modules, NPU packs, storage, relay capability.
+ *   - Any peer in a shared room can query another peer's live sensor data.
+ *   - Compute offload (opt-in, default off): run a module on a capable peer.
+ *   - Peers are scored by advertised modules + shared room + recency; latency breaks ties.
  *   - Jobs are queued and retried on alternate peers if the first choice fails.
- *   - Recent results are cached keyed by (module, payload hash) so repeat offloads
- *     don't hit the network again.
+ *   - Recent results are cached keyed by (module, payload hash).
  *
  * Nothing here sends data to Ptilo's servers (there are none). All traffic stays on the
- * local network unless the user manually adds a remote peer.
+ * local network unless the user manually adds a remote peer. All sharing is opt-in.
  */
 object MeshLabManager {
 
@@ -53,6 +54,7 @@ object MeshLabManager {
     private const val MAX_OFFLOAD_RETRIES = 2
     private const val PREFS = "ohl_prefs"
     private const val KEY_ALLOW_REMOTE_COMPUTE = "mesh_allow_remote_compute"
+    private const val KEY_ALLOW_REMOTE_SENSORS = "mesh_allow_remote_sensors"
     private const val KEY_PREFER_LOCAL_ONLY = "mesh_prefer_local_only"
     private const val KEY_RELAY_MODE = "mesh_relay_mode"
     private const val RELAY_PORT = 47822
@@ -77,6 +79,9 @@ object MeshLabManager {
     var isRelay: Boolean = false
         private set
 
+    /** Resources this device is willing to share with the mesh. Key = resource type. */
+    var sharedResources: MutableMap<String, MeshResource> = mutableMapOf()
+
     private val peers = ConcurrentHashMap<String, Peer>()
     private val rooms = ConcurrentHashMap<String, LabRoom>()
     private var beaconSocket: DatagramSocket? = null
@@ -85,13 +90,16 @@ object MeshLabManager {
     private var relayServerThread: Thread? = null
     private var multicastLock: WifiManager.MulticastLock? = null
     private var running = false
-    private val io = Executors.newFixedThreadPool(6, { r -> Thread(r, "meshlab-$r") })
+    private val io = Executors.newFixedThreadPool(8, { r -> Thread(r, "meshlab-$r") })
 
     /** Result cache: key = "${modId}:${payloadHash}" -> (result, ts). */
     private val resultCache = ConcurrentHashMap<String, CachedResult>()
 
     /** Offload job queue: (modId, payload, targetRoom, reply). */
     private val jobQueue = LinkedBlockingQueue<OffloadJob>()
+
+    /** Sensor query cache: key = "${peerId}:${sensorId}" -> (snapshot, ts). */
+    private val sensorCache = ConcurrentHashMap<String, CachedSensor>()
 
     /** All known peers, freshest first. */
     fun peers(): List<Peer> = peers.values.toList().sortedByDescending { it.lastSeen }
@@ -112,6 +120,17 @@ object MeshLabManager {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_ALLOW_REMOTE_COMPUTE, on).apply()
         OhlLog.i(TAG, "allow remote compute = $on")
+    }
+
+    /** Opt-in: may mesh peers query this device's sensors? Default off. */
+    fun allowRemoteSensors(ctx: Context): Boolean =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_ALLOW_REMOTE_SENSORS, false)
+
+    fun setAllowRemoteSensors(ctx: Context, on: Boolean) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_ALLOW_REMOTE_SENSORS, on).apply()
+        OhlLog.i(TAG, "allow remote sensors = $on")
     }
 
     /** If true, never use an online relay — local LAN only. Default false. */
@@ -139,6 +158,61 @@ object MeshLabManager {
         OhlLog.i(TAG, "relay mode = $on")
     }
 
+    // ---------------------------------------------------------------- resource pooling
+
+    /** Register a resource this device is willing to share. */
+    fun shareResource(type: String, name: String, description: String, available: Boolean = true) {
+        sharedResources[type] = MeshResource(type, name, description, available, System.currentTimeMillis())
+        OhlLog.i(TAG, "shared resource: $type ($name)")
+    }
+
+    /** Unshare a resource. */
+    fun unshareResource(type: String) {
+        sharedResources.remove(type)
+        OhlLog.i(TAG, "unshared resource: $type")
+    }
+
+    /** Get this device's shared resources as a JSON object for beaconing. */
+    fun resourcesJson(): JSONObject {
+        val arr = JSONArray()
+        for ((type, res) in sharedResources) {
+            arr.put(res.toJson())
+        }
+        return JSONObject().put("resources", arr)
+    }
+
+    /** Aggregate all resources offered by connected peers in shared rooms. */
+    fun pooledResources(): List<PooledResource> {
+        val now = System.currentTimeMillis()
+        val pooled = mutableMapOf<String, PooledResource>()
+        for (p in peers()) {
+            if (now - p.lastSeen > PEER_STALE_MS) continue
+            if (sharedRoom(p) == null) continue
+            for ((rType, r) in p.resources) {
+                val existing = pooled[rType]
+                if (existing == null) {
+                    pooled[rType] = PooledResource(
+                        type = rType,
+                        name = r.name,
+                        description = r.description,
+                        available = r.available,
+                        providers = mutableSetOf(p.deviceId),
+                        providerCount = 1,
+                        lastSeen = now
+                    )
+                } else {
+                    existing.providers.add(p.deviceId)
+                    existing.providerCount = existing.providers.size
+                    existing.lastSeen = now
+                }
+            }
+        }
+        return pooled.values.toList().sortedBy { it.name }
+    }
+
+    /** Resources this device offers locally. */
+    fun localResources(): List<MeshResource> = sharedResources.values.toList()
+
     /** Called by the UI / shell to register this device in a room. */
     fun joinRoom(roomId: String, passphrase: String? = null) {
         val room = rooms.getOrPut(roomId) {
@@ -153,6 +227,8 @@ object MeshLabManager {
         if (rooms[roomId]?.members?.isEmpty() == true) rooms.remove(roomId)
         OhlLog.i(TAG, "left room $roomId")
     }
+
+    // ---------------------------------------------------------------- peer scoring & discovery
 
     /** Score a peer for offloading [moduleId]. Higher = better. */
     fun peerScore(moduleId: Int, p: Peer): Int {
@@ -191,37 +267,80 @@ object MeshLabManager {
         return candidates.maxByOrNull { peerScore(moduleId, it) }
     }
 
+    /** Best peer offering a specific sensor type in a shared room. */
+    fun findSensorPeer(sensorType: String): Peer? {
+        val now = System.currentTimeMillis()
+        val candidates = peers().filter { p ->
+            p.sensors.contains(sensorType) && sharedRoom(p) != null &&
+                now - p.lastSeen < PEER_STALE_MS
+        }
+        if (candidates.isEmpty()) return null
+        return candidates.maxByOrNull {
+            val age = now - it.lastSeen
+            if (age < 10_000) 100 else if (age < 60_000) 50 else 10
+        }
+    }
+
     private fun sharedRoom(p: Peer): String? =
         myRooms().firstOrNull { r -> p.rooms.contains(r) }
 
+    // ---------------------------------------------------------------- sensor sharing
+
     /**
-     * Ping [peer] over TCP OHWL v2 (OP_PING) and return round-trip ms, or -1 if unreachable.
+     * Query a peer for a live sensor snapshot. Returns the sensor's FloatArray as
+     * a JSON object, or an empty JSON object on failure.
+     *
+     * Opt-in: the responding device must have "allow remote sensors" enabled.
      */
-    fun pingMs(peer: Peer): Long {
-        val frame = Protocol.buildRequestFrame(Protocol.OP_PING, 0, 0x00, ByteArray(0))
-        val t0 = System.currentTimeMillis()
+    fun querySensor(peer: Peer, sensorId: Int, rateHz: Int = 0, ctx: Context): JSONObject {
+        if (!ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ALLOW_REMOTE_SENSORS, false)) {
+            OhlLog.i(TAG, "sensor query rejected: remote sensors disabled for ${peer.deviceId}")
+            return JSONObject().put("error", "remote sensors disabled")
+        }
+        val payload = ByteArray(5)
+        payload[0] = sensorId.toByte()
+        payload[1] = (rateHz and 0xFF).toByte()
+        payload[2] = ((rateHz shr 8) and 0xFF).toByte()
+        payload[3] = ((rateHz shr 16) and 0xFF).toByte()
+        payload[4] = ((rateHz shr 24) and 0xFF).toByte()
+        val frame = Protocol.buildRequestFrame(Protocol.OP_SENSOR_QUERY, sensorId.toByte(), 0x00, payload)
         val resp = try {
             sendOhwl(peer, frame)
         } catch (e: Exception) {
-            return -1
+            OhlLog.i(TAG, "sensor query to ${peer.deviceId} failed: ${e.message}")
+            return JSONObject().put("error", e.message ?: "unknown")
         }
-        val t1 = System.currentTimeMillis()
-        return if (resp.isNotEmpty() && resp[0] == Protocol.ST_OK) (t1 - t0) else -1
+        return parseSensorResponse(resp)
     }
 
-    /**
-     * Ask [peer] to run module [modId] with [payload] over OHWL v2, and return the peer's
-     * raw response frame. Returns an empty byte array on any failure.
-     */
-    fun computeOffload(peer: Peer, modId: Int, payload: ByteArray): ByteArray {
-        val frame = Protocol.buildRequestFrame(Protocol.OP_EXEC, modId.toInt().toByte(), 0x00, payload)
+    /** Query the best available peer for a sensor type. */
+    fun queryBestSensor(ctx: Context, sensorType: String, sensorId: Int, rateHz: Int = 0): JSONObject {
+        if (!allowRemoteSensors(ctx)) {
+            return JSONObject().put("error", "remote sensors disabled locally")
+        }
+        val peer = findSensorPeer(sensorType) ?: return JSONObject().put("error", "no peer offering $sensorType")
+        val cacheKey = "${peer.deviceId}:$sensorId"
+        val cached = sensorCache[cacheKey]
+        val now = System.currentTimeMillis()
+        if (cached != null && now - cached.ts < RESULT_CACHE_TTL_MS) {
+            return cached.snapshot
+        }
+        val result = querySensor(peer, sensorId, rateHz, ctx)
+        sensorCache[cacheKey] = CachedSensor(result, now)
+        return result
+    }
+
+    private fun parseSensorResponse(resp: ByteArray): JSONObject {
         return try {
-            sendOhwl(peer, frame)
+            val str = String(resp, StandardCharsets.UTF_8).trim()
+            if (str.isEmpty()) JSONObject().put("error", "empty response")
+            else JSONObject(str)
         } catch (e: Exception) {
-            OhlLog.i(TAG, "offload to ${peer.deviceId} failed: ${e.message}")
-            ByteArray(0)
+            JSONObject().put("error", "parse failed: ${e.message}")
         }
     }
+
+    // ---------------------------------------------------------------- compute offload
 
     /**
      * Offload module [modId] with [payload] to the best capable peer in a shared room,
@@ -269,6 +388,35 @@ object MeshLabManager {
     }
 
     /**
+     * Ping [peer] over TCP OHWL v2 (OP_PING) and return round-trip ms, or -1 if unreachable.
+     */
+    fun pingMs(peer: Peer): Long {
+        val frame = Protocol.buildRequestFrame(Protocol.OP_PING, 0, 0x00, ByteArray(0))
+        val t0 = System.currentTimeMillis()
+        val resp = try {
+            sendOhwl(peer, frame)
+        } catch (e: Exception) {
+            return -1
+        }
+        val t1 = System.currentTimeMillis()
+        return if (resp.isNotEmpty() && resp[0] == Protocol.ST_OK) (t1 - t0) else -1
+    }
+
+    /**
+     * Ask [peer] to run module [modId] with [payload] over OHWL v2, and return the peer's
+     * raw response frame. Returns an empty byte array on any failure.
+     */
+    fun computeOffload(peer: Peer, modId: Int, payload: ByteArray): ByteArray {
+        val frame = Protocol.buildRequestFrame(Protocol.OP_EXEC, modId.toInt().toByte(), 0x00, payload)
+        return try {
+            sendOhwl(peer, frame)
+        } catch (e: Exception) {
+            OhlLog.i(TAG, "offload to ${peer.deviceId} failed: ${e.message}")
+            ByteArray(0)
+        }
+    }
+
+    /**
      * Offload via a relay peer: send OP_RELAY_FORWARD to the relay with payload =
      * targetDeviceId + NUL byte + target payload. The relay unpacks, forwards to the
      * target via OP_EXEC, and returns the target's response.
@@ -286,10 +434,15 @@ object MeshLabManager {
         resultCache.clear()
     }
 
+    /** Clear the sensor cache. */
+    fun clearSensorCache() {
+        sensorCache.clear()
+    }
+
     /** Add a peer manually (host:port) when discovery can't reach it. */
     fun addManualPeer(host: String, port: Int = OHWL_PORT, label: String? = null) {
         val id = "manual-${host.hashCode()}"
-        peers[id] = Peer(id, label.orEmpty(), host, port, "", 0, emptyList(), emptyList(), "", System.currentTimeMillis())
+        peers[id] = Peer(id, label.orEmpty(), host, port, "", 0, emptyList(), emptyList<Int>(), "", System.currentTimeMillis(), false, emptyList(), emptyMap<String, MeshResource>())
         OhlLog.i(TAG, "manual peer $host:$port")
     }
 
@@ -479,6 +632,7 @@ object MeshLabManager {
         } catch (_: Exception) {
             BuildConfig.VERSION_NAME
         }
+        val sensors = ModuleRegistry.all().map { it.key }.toList()
         return buildString {
             append("{")
             append("\"deviceId\":\"$deviceId\",")
@@ -488,7 +642,8 @@ object MeshLabManager {
             append("\"sdk\":${android.os.Build.VERSION.SDK_INT},")
             append("\"rooms\":${myRooms().map { "\"$it\"" }.joinToString(",")},")
             append("\"modules\":[$mod],")
-            append("\"version\":\"$ver\",")
+            append("\"sensors\":${sensors.joinToString { "\"$it\"" }},")
+            append("${resourcesJson().toString().substring(1)}")
             append("\"isRelay\":$isRelay")
             append("}")
         }
@@ -531,13 +686,35 @@ object MeshLabManager {
         val name = field(json, "name") ?: fromHost
         val roomsList = fieldList(json, "rooms")
         val modList = fieldListInt(json, "modules")
+        val sensorList = fieldList(json, "sensors")
         val relay = fieldBool(json, "isRelay")
-        peers[deviceId] = Peer(deviceId, name, fromHost, port, abi, sdk, roomsList, modList, ver, System.currentTimeMillis(), relay)
+        val resMap = parseResources(json)
+        peers[deviceId] = Peer(deviceId, name, fromHost, port, abi, sdk, roomsList, modList, ver, System.currentTimeMillis(), relay, sensorList, resMap)
         // Auto-track rooms this peer advertises (so we can suggest joining).
         for (r in roomsList) {
             rooms.getOrPut(r) { LabRoom(r, "", mutableSetOf(), System.currentTimeMillis()) }
         }
-        OhlLog.i(TAG, "peer $deviceId ($fromHost) rooms=$roomsList relay=$relay")
+        OhlLog.i(TAG, "peer $deviceId ($fromHost) rooms=$roomsList relay=$relay sensors=$sensorList resources=${resMap.size}")
+    }
+
+    private fun parseResources(json: String): Map<String, MeshResource> {
+        val result = mutableMapOf<String, MeshResource>()
+        return try {
+            val obj = JSONObject(json)
+            val arr = obj.optJSONArray("resources") ?: return result
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val type = item.optString("type", "")
+                val name = item.optString("name", "")
+                val desc = item.optString("description", "")
+                val avail = item.optBoolean("available", false)
+                result[type] = MeshResource(type, name, desc, avail, System.currentTimeMillis())
+            }
+            result
+        } catch (e: Exception) {
+            OhlLog.i(TAG, "resource parse failed: ${e.message}")
+            result
+        }
     }
 
     private fun fieldBool(json: String, key: String): Boolean {
@@ -600,7 +777,9 @@ object MeshLabManager {
         val modules: List<Int>,
         val version: String,
         val lastSeen: Long,
-        val isRelay: Boolean = false
+        val isRelay: Boolean = false,
+        val sensors: List<String> = emptyList(),
+        val resources: Map<String, MeshResource> = emptyMap<String, MeshResource>()
     )
 
     data class LabRoom(
@@ -610,7 +789,33 @@ object MeshLabManager {
         val joinedAt: Long
     )
 
-    private data class CachedResult(val result: ByteArray, val ts: Long)
+    /** A resource this device or a peer is willing to share. */
+    data class MeshResource(
+        val type: String,          // e.g. "accelerometer", "npu_pack", "storage", "compute"
+        val name: String,          // e.g. "LSM6DS3 Accelerometer"
+        val description: String,   // human-readable description
+        val available: Boolean,    // currently available for sharing
+        val lastSeen: Long         // timestamp
+    ) {
+        fun toJson(): JSONObject = JSONObject()
+            .put("type", type)
+            .put("name", name)
+            .put("description", description)
+            .put("available", available)
+    }
 
+    /** Aggregated view of a resource pooled across multiple peers. */
+    data class PooledResource(
+        val type: String,
+        val name: String,
+        val description: String,
+        val available: Boolean,
+        var providers: MutableSet<String>,
+        var providerCount: Int,
+        var lastSeen: Long
+    )
+
+    private data class CachedResult(val result: ByteArray, val ts: Long)
+    private data class CachedSensor(val snapshot: JSONObject, val ts: Long)
     private data class OffloadJob(val modId: Int, val payload: ByteArray, val reply: (ByteArray) -> Unit)
 }

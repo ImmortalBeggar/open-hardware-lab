@@ -750,6 +750,10 @@ class MainActivity : AppCompatActivity() {
             toggleDrawer(false)
             startActivity(Intent(this, MeshLabActivity::class.java))
         }
+        b.btnMeshNetwork.setOnClickListener {
+            toggleDrawer(false)
+            startActivity(Intent(this, MeshNetworkActivity::class.java))
+        }
         b.btnMia.setOnClickListener {
             toggleDrawer(false)
             startActivity(Intent(this, MiaActivity::class.java))
@@ -988,6 +992,11 @@ class MainActivity : AppCompatActivity() {
             runCatching { dlg.dismiss() }
             toggleDrawer(false)
             startActivity(Intent(this, MeshLabActivity::class.java))
+        }
+        action("MESH NETWORK DASHBOARD") {
+            runCatching { dlg.dismiss() }
+            toggleDrawer(false)
+            startActivity(Intent(this, MeshNetworkActivity::class.java))
         }
         action("MIA — INTELLIGENT ASSISTANT") {
             runCatching { dlg.dismiss() }

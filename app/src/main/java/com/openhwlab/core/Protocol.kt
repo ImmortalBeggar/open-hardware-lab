@@ -94,6 +94,27 @@ object Protocol {
      */
     const val OP_RELAY_FORWARD: Byte = 0x45
 
+    /**
+     * Sensor query (0x46). Ask a mesh peer for a live sensor snapshot.
+     * Payload: sensor_module_id (1 byte) + optional rate_hz (4 bytes LE).
+     * Response: OHWL v2 frame with the sensor's FloatArray snapshot.
+     * Opt-in: the responding device must have "share sensors" enabled.
+     */
+    const val OP_SENSOR_QUERY: Byte = 0x46
+
+    /**
+     * Resource announce (0x47). Broadcast in beacons: what resources this device
+     * is willing to share with the mesh (sensors, storage, compute, NPU packs).
+     * Payload is a JSON object describing resource types and availability.
+     */
+    const val OP_RESOURCE_ANNOUNCE: Byte = 0x47
+
+    /**
+     * Resource offer (0x48). Direct offer from one peer to another for a specific
+     * resource. Payload: targetDeviceId + NUL + resource JSON.
+     */
+    const val OP_RESOURCE_OFFER: Byte = 0x48
+
     // Status
     const val ST_OK: Byte = 0x00
     const val ST_BAD_REQUEST: Byte = 0x01
